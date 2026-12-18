@@ -162,9 +162,91 @@ class Store:
 
     # --- refunds (R7 to R14) ---------------------------------------------------
 
+    def _check_refund_rules(
+        self, order_id: str, sku: str, reason: str
+    ) -> dict[str, Any]:
+        """Single source of truth for every refund rule (R7 to R13)."""
+
+        def refuse(message: str) -> dict[str, Any]:
+            return {
+                "eligible": False,
+                "amount": 0,
+                "message": message,
+                "order_id": None,
+                "sku": None,
+                "reason": None,
+            }
+
+        key = normalize_order_id(order_id)
+        if key is None or key not in self._orders:
+            return refuse("Order not found.")
+
+        order = self._orders[key]
+        if order.get("status") != "delivered":
+            return refuse("Only delivered orders can be refunded.")
+
+        if not isinstance(sku, str) or not sku.strip():
+            return refuse("Item SKU is required.")
+        sku_key = sku.strip().upper()
+        line = next(
+            (
+                item
+                for item in order.get("items", [])
+                if str(item["sku"]).upper() == sku_key
+            ),
+            None,
+        )
+        if line is None:
+            return refuse("Item is not in this order.")
+        canonical_sku = str(line["sku"])
+
+        normalized_reason = _normalize_reason(reason)
+        if normalized_reason is None:
+            return refuse("Invalid refund reason.")
+
+        product = self._product_by_sku.get(canonical_sku.upper(), {})
+        category = str(product.get("category", ""))
+        if category not in _REASON_CATEGORIES[normalized_reason]:
+            return refuse(
+                f"The reason '{normalized_reason}' is not allowed for {category or 'this'} items."
+            )
+
+        already_refunded = any(
+            refund["order_id"] == key
+            and str(refund["sku"]).upper() == canonical_sku.upper()
+            for refund in self._refunds
+        )
+        if already_refunded:
+            return refuse("This item has already been refunded.")
+
+        delivered_on = order.get("delivered_on")
+        if not delivered_on:
+            return refuse("Delivery date is missing.")
+        days_since = (self._today - date.fromisoformat(str(delivered_on))).days
+        limit = 1 if category == "fresh" else 7
+        if days_since > limit:
+            return refuse(
+                f"Refund period has expired (day {days_since}, limit is {limit} day(s))."
+            )
+
+        amount = int(line["qty"]) * int(line["price"])
+        return {
+            "eligible": True,
+            "amount": amount,
+            "message": f"Eligible for a refund of Rs {amount}.",
+            "order_id": key,
+            "sku": canonical_sku,
+            "reason": normalized_reason,
+        }
+
     def check_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
         """Check whether one item line can be refunded, and the amount (R7 to R13)."""
-        raise NotImplementedError
+        result = self._check_refund_rules(order_id, sku, reason)
+        return {
+            "eligible": result["eligible"],
+            "amount": result["amount"],
+            "message": result["message"],
+        }
 
     def issue_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
         """Issue a refund after re-checking every rule (R14)."""
