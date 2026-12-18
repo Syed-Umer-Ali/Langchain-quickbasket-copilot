@@ -1,7 +1,7 @@
 # AGENTS.md: rules for AI in this project
 
 ## 1. About the project
-QuickBasket Support Copilot is an AI customer-support copilot for QuickBasket, an online grocery store in Karachi. Staff use it in the terminal and in a React web app to look up orders, check refund rules, create tickets, approve refunds and review logs. Built with Python, LangChain 1.x and Groq, with a FastAPI backend, Clerk auth and Neon Postgres history.
+QuickBasket Support Copilot is an AI customer-support copilot for QuickBasket, an online grocery store in Karachi. Staff use it in the terminal and in a plain HTML/CSS/JavaScript web app to look up orders, check refund rules, create tickets, approve refunds and review logs. Built with Python, LangChain 1.x and Groq, with a FastAPI backend, Clerk auth and Neon Postgres history.
 
 ## 2. Tech and folders
 - Python 3.13 with **uv** (always uv, never pip). LangChain 1.x (`create_agent`, tools, middleware). Tests with pytest.
@@ -13,18 +13,18 @@ QuickBasket Support Copilot is an AI customer-support copilot for QuickBasket, a
 - `data/`: read-only made-up data. `specs/`: one folder per feature with `spec.md`, `plan.md`, `tasks.md`.
 - `logs/`: runtime JSONL logs, never on GitHub.
 - `backend/`: FastAPI app, Clerk JWT verification, Neon repository, `PersistentStore`, Postgres checkpointer.
-- `frontend/`: React + Vite + TypeScript + Tailwind app with Clerk auth. Never holds server secrets.
+- `frontend/`: plain HTML, CSS and vanilla JavaScript (ES modules) web app with Clerk browser SDK auth, served by FastAPI. No React, no build step, no npm required. Never holds server secrets.
 
 ## 3. Commands
-- Install: `uv sync` (in `quickbasket-copilot/`); frontend: `cd frontend && npm install`
+- Install: `uv sync` (in `quickbasket-copilot/`); frontend needs no install or build step.
 - Check the model and key: `uv run python -m copilot.config`
-- Run tests: `uv run pytest`; frontend: `cd frontend && npm run build && npm test`
+- Run tests: `uv run pytest`; frontend: `cd frontend && node --test tests/`
 - Run the app:
   - CLI chat: `uv run python -m copilot.cli chat`
   - CLI logs: `uv run python -m copilot.cli logs` and `uv run python -m copilot.cli logs --last 20`
   - Evals: `uv run python -m evals.run_evals`
   - Backend: `uv run uvicorn backend.main:app --reload`
-  - Frontend: `cd frontend && npm run dev`
+  - Frontend: served by the backend at http://127.0.0.1:8000/ (plain HTML/CSS/JS in `frontend/`)
 
 ## 4. How we work
 - Read AGENTS.md, CLIENT-BRIEF.md, TECH-REQUIREMENTS.md and the feature's spec, plan and tasks before doing anything.
@@ -73,7 +73,7 @@ QuickBasket Support Copilot is an AI customer-support copilot for QuickBasket, a
 - Every acceptance criterion has its own test, named after its ID (for example `test_R11b_day_8_is_too_late`).
 - Use pytest's `tmp_path` for log files. No shared global state between tests.
 - Write tests before code. Never delete or weaken a test to make it pass. If a test fails, decide from the spec whether the test or the code is wrong.
-- Frontend: Vitest/React Testing Library with mocked Clerk and API; `npm run build` must pass.
+- Frontend: plain JavaScript ES modules; shared logic (API client, UI helpers) is unit-tested with Node's built-in test runner (`node --test`) with mocked Clerk and `fetch`. No build step; pages load directly in the browser without console errors.
 - Optional Neon integration tests skip when `DATABASE_URL` is missing so CI runs without keys.
 
 ## 10. Git rules
@@ -86,14 +86,14 @@ QuickBasket Support Copilot is an AI customer-support copilot for QuickBasket, a
 
 ## 11. Safety and data
 - Made-up data only. Never put real customer data anywhere in this project.
-- Secrets live only in `.env` (root) and `frontend/.env` (only public `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_URL`). Never in code, GitHub, screenshots or chat.
+- Secrets live only in `.env` (root). The browser receives only public config from `GET /api/config` (Clerk publishable key and API base URL), never secret keys. Never put keys in code, GitHub, screenshots or chat.
 - `.env*` (except `.env.example`), `logs/`, `.venv/`, `node_modules/` and `dist/` stay gitignored.
 - Ask before installing a package or changing any file in `data/`. `data/` is read-only.
 - Use parameterised SQL queries. Never expose database credentials to the frontend.
 
 ## 12. A task is done when
 - The code matches the spec, plan, tasks and contract names.
-- The new tests for the task pass and the full suite is green offline; frontend build passes if frontend changed.
+- The new tests for the task pass and the full suite is green offline; frontend `node --test` tests pass if frontend changed.
 - The manual check was run where applicable.
 - The task is ticked in `tasks.md`, the commit is made, and the spec Status is updated when the feature is complete.
 - No guardrail was weakened and no secret or unmasked personal data appears in code, logs or the diff.
