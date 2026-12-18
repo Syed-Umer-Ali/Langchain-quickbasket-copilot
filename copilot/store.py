@@ -250,11 +250,26 @@ class Store:
 
     def issue_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
         """Issue a refund after re-checking every rule (R14)."""
-        raise NotImplementedError
+        result = self._check_refund_rules(order_id, sku, reason)
+        if not result["eligible"]:
+            return {"ok": False, "error": result["message"]}
+
+        self._refund_counter += 1
+        refund_id = f"RF-{self._refund_counter:04d}"
+        self._refunds.append(
+            {
+                "refund_id": refund_id,
+                "order_id": result["order_id"],
+                "sku": result["sku"],
+                "reason": result["reason"],
+                "amount": result["amount"],
+            }
+        )
+        return {"ok": True, "refund_id": refund_id, "amount": result["amount"]}
 
     def list_refunds(self) -> list[dict[str, Any]]:
         """Return the store's refunds in creation order."""
-        raise NotImplementedError
+        return [dict(refund) for refund in self._refunds]
 
     # --- tickets (R15 to R17) --------------------------------------------------
 
