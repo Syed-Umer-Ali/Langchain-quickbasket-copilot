@@ -281,8 +281,44 @@ class Store:
         order_id: str | None = None,
     ) -> dict[str, Any]:
         """Create a ticket for staff after validating its fields (R15 to R17)."""
-        raise NotImplementedError
+        if not isinstance(summary, str):
+            return {"ok": False, "error": "Ticket summary must be text."}
+        cleaned_summary = summary.strip()
+        if not 1 <= len(cleaned_summary) <= 200:
+            return {
+                "ok": False,
+                "error": "Ticket summary must be 1 to 200 characters.",
+            }
+        if category not in CATEGORIES:
+            return {"ok": False, "error": "Invalid ticket category."}
+        if priority not in PRIORITIES:
+            return {"ok": False, "error": "Invalid ticket priority."}
+
+        canonical_order_id: str | None = None
+        has_order = order_id is not None and not (
+            isinstance(order_id, str) and not order_id.strip()
+        )
+        if has_order:
+            key = normalize_order_id(order_id) if isinstance(order_id, str) else None
+            if key is None:
+                return {"ok": False, "error": "Order ID is not valid."}
+            if key not in self._orders:
+                return {"ok": False, "error": "Order not found."}
+            canonical_order_id = key
+
+        self._ticket_counter += 1
+        ticket_id = f"T-{self._ticket_counter:04d}"
+        self._tickets.append(
+            {
+                "ticket_id": ticket_id,
+                "summary": cleaned_summary,
+                "category": category,
+                "priority": priority,
+                "order_id": canonical_order_id,
+            }
+        )
+        return {"ok": True, "ticket_id": ticket_id}
 
     def list_tickets(self) -> list[dict[str, Any]]:
         """Return the store's tickets in creation order."""
-        raise NotImplementedError
+        return [dict(ticket) for ticket in self._tickets]
