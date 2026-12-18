@@ -1,0 +1,191 @@
+"""QuickBasket store: orders, products, refunds and tickets in plain Python.
+
+Money and refund rules live here and are never trusted to a prompt (G10).
+Every Store instance keeps its own data, today date, tickets, refunds and counters.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from copilot.config import store_today
+from copilot.safety import mask_phone, mask_pii
+
+_ORDER_ID_RE = re.compile(r"^\s*#?\s*QB[\s-]?(\d{4})\s*$", re.IGNORECASE)
+
+CATEGORIES: tuple[str, ...] = (
+    "order_status",
+    "refund",
+    "delivery_problem",
+    "product_question",
+    "complaint",
+    "other",
+)
+PRIORITIES: tuple[str, ...] = ("low", "normal", "high", "urgent")
+REASONS: tuple[str, ...] = (
+    "damaged",
+    "wrong_item",
+    "missing",
+    "expired",
+    "not_working",
+    "changed_mind",
+)
+_ALL_CATEGORIES = frozenset({"fresh", "grocery", "household", "electronics"})
+_REASON_CATEGORIES: dict[str, frozenset[str]] = {
+    "damaged": _ALL_CATEGORIES,
+    "wrong_item": _ALL_CATEGORIES,
+    "missing": _ALL_CATEGORIES,
+    "expired": frozenset({"fresh", "grocery"}),
+    "not_working": frozenset({"electronics"}),
+    "changed_mind": frozenset({"grocery", "household"}),
+}
+
+
+def normalize_order_id(text: str) -> str | None:
+    """Turn accepted order ID forms into 'QB-1001', or return None (R1)."""
+    if not isinstance(text, str):
+        return None
+    match = _ORDER_ID_RE.match(text)
+    if match is None:
+        return None
+    return f"QB-{match.group(1)}"
+
+
+def _normalize_reason(reason: str) -> str | None:
+    """Normalise a refund reason (case, spaces, dashes), or return None (R9)."""
+    if not isinstance(reason, str):
+        return None
+    normalized = re.sub(r"[\s-]+", "_", reason.strip().lower())
+    if normalized not in REASONS:
+        return None
+    return normalized
+
+
+class Store:
+    """In-memory QuickBasket store with its own tickets and refunds (R18)."""
+
+    def __init__(self, data_dir: str | Path = "data", today: str | None = None) -> None:
+        base = Path(data_dir)
+        orders = json.loads((base / "orders.json").read_text(encoding="utf-8"))
+        products = json.loads((base / "products.json").read_text(encoding="utf-8"))
+
+        self._orders: dict[str, dict[str, Any]] = {
+            order["order_id"]: order for order in orders
+        }
+        self._products: list[dict[str, Any]] = list(products)
+        self._product_by_sku: dict[str, dict[str, Any]] = {
+            str(product["sku"]).upper(): product for product in products
+        }
+
+        today_text = store_today() if today is None else today
+        self._today_text = str(today_text)
+        self._today = date.fromisoformat(self._today_text)
+
+        self._tickets: list[dict[str, Any]] = []
+        self._refunds: list[dict[str, Any]] = []
+        self._ticket_counter = 0
+        self._refund_counter = 0
+
+    # --- orders (R1 to R4) -----------------------------------------------------
+
+    def _build_order(self, raw: dict[str, Any]) -> dict[str, Any]:
+        items: list[dict[str, Any]] = []
+        for item in raw.get("items", []):
+            sku = str(item["sku"])
+            product = self._product_by_sku.get(sku.upper(), {})
+            qty = int(item["qty"])
+            price = int(item["price"])
+            items.append(
+                {
+                    "sku": sku,
+                    "name": product.get("name", ""),
+                    "category": product.get("category", ""),
+                    "qty": qty,
+                    "price": price,
+                    "line_total": qty * price,
+                }
+            )
+        return {
+            "order_id": raw["order_id"],
+            "customer_name": raw["customer_name"],
+            "phone": mask_phone(raw["phone"]),
+            "area": raw["area"],
+            "note": mask_pii(raw.get("note", "")),
+            "status": raw["status"],
+            "placed_on": raw["placed_on"],
+            "delivered_on": raw.get("delivered_on"),
+            "items": items,
+            "delivery_fee": raw["delivery_fee"],
+            "total": raw["total"],
+        }
+
+    def get_order(self, order_id: str) -> dict[str, Any] | None:
+        """Return the order with masked phone and note, or None (R2 to R4)."""
+        key = normalize_order_id(order_id)
+        if key is None:
+            return None
+        raw = self._orders.get(key)
+        if raw is None:
+            return None
+        return self._build_order(raw)
+
+    # --- products (R6) ---------------------------------------------------------
+
+    def find_products(self, query: str) -> list[dict[str, Any]]:
+        """Find up to 5 products by part of name or SKU, ignoring case (R6)."""
+        if not isinstance(query, str):
+            return []
+        needle = query.strip().lower()
+        if not needle:
+            return []
+        results: list[dict[str, Any]] = []
+        for product in self._products:
+            name = str(product["name"]).lower()
+            sku = str(product["sku"]).lower()
+            if needle in name or needle in sku:
+                results.append(
+                    {
+                        "sku": product["sku"],
+                        "name": product["name"],
+                        "category": product["category"],
+                        "price": product["price"],
+                        "in_stock": product["in_stock"],
+                    }
+                )
+                if len(results) == 5:
+                    break
+        return results
+
+    # --- refunds (R7 to R14) ---------------------------------------------------
+
+    def check_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+        """Check whether one item line can be refunded, and the amount (R7 to R13)."""
+        raise NotImplementedError
+
+    def issue_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+        """Issue a refund after re-checking every rule (R14)."""
+        raise NotImplementedError
+
+    def list_refunds(self) -> list[dict[str, Any]]:
+        """Return the store's refunds in creation order."""
+        raise NotImplementedError
+
+    # --- tickets (R15 to R17) --------------------------------------------------
+
+    def create_ticket(
+        self,
+        summary: str,
+        category: str,
+        priority: str,
+        order_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a ticket for staff after validating its fields (R15 to R17)."""
+        raise NotImplementedError
+
+    def list_tickets(self) -> list[dict[str, Any]]:
+        """Return the store's tickets in creation order."""
+        raise NotImplementedError
