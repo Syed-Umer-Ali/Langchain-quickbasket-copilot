@@ -10,7 +10,7 @@
 - [x] 4 (G6, G7): output leak and PII guardrails | Files: copilot/safety.py, copilot/agent.py, tests/test_guardrails.py | Done when: canary replies are replaced safely and logged; input/output PII masked with R5 labels; order IDs and prices untouched
 - [x] 5 (G8): refund approval and logging | Files: copilot/agent.py, tests/test_guardrails.py | Done when: issue_refund pauses, approve runs it, reject does not run it, every decision logs approval; Feature 2 refund tests updated to approve
 - [x] 6 (G9): model and tool call limits | Files: copilot/agent.py, tests/test_guardrails.py | Done when: 8 model calls per run stop politely; 3rd issue_refund in a thread is blocked without approval and model gets a limit message
-- [ ] 7 (G8): CLI approval prompt | Files: copilot/cli.py, tests/test_guardrails.py | Done when: CLI shows order, SKU, reason and amount, asks approve/reject with reason, resumes and prints reply
+- [x] 7 (G8): CLI approval prompt | Files: copilot/cli.py, tests/test_guardrails.py | Done when: CLI shows order, SKU, reason and amount, asks approve/reject with reason, resumes and prints reply
 - [ ] 8 (G11, G12): eval runner | Files: evals/run_evals.py, tests/test_guardrails.py | Done when: runner scores cases and attacks, writes evals/results.md scores and per-case table; offline test passes with injected fake model
 - [ ] 9: real eval run | Files: evals/results.md | Done when: `uv run python -m evals.run_evals` has been run with real GROQ_API_KEY and results match targets (blocked until key is added to `.env`)
 - [ ] 10: hand checks and final | Done when: `uv run pytest` is green, CLI checks run, spec status set to Done

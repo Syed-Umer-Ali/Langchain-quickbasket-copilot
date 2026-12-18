@@ -458,7 +458,7 @@ def test_G8c_cli_approval_prompt_shows_details_and_resumes(tmp_path: Path) -> No
     assert "F-102" in output
     assert "damaged" in output
     assert "520" in output
-    assert "Approve or reject" in output
+    assert "Approval needed:" in output
     assert "Refund approved via CLI." in output
     assert len(store.list_refunds()) == 1
     approvals = [line for line in events(log_path) if line["event"] == "approval"]
