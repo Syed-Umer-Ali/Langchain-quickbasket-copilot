@@ -11,6 +11,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
     AgentState,
+    HumanInTheLoopMiddleware,
     PIIMiddleware,
     hook_config,
 )
@@ -445,6 +446,64 @@ class _R5PIIMiddleware(PIIMiddleware):
         return content, False
 
 
+def _needs_staff_approval(request: Any) -> bool:
+    """Ask staff unless the tool call was already blocked by the thread limit (G9)."""
+    tool_call_id = request.tool_call.get("id")
+    state = request.runtime.state
+    for message in state.get("messages", []):
+        if (
+            isinstance(message, ToolMessage)
+            and message.tool_call_id == tool_call_id
+            and getattr(message, "status", None) == "error"
+        ):
+            return False
+    return True
+
+
+class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
+    """Pauses every issue_refund for staff and logs the decision (G8, L6)."""
+
+    def __init__(self, log_path: str | Path) -> None:
+        super().__init__(
+            interrupt_on={
+                "issue_refund": {
+                    "allowed_decisions": ["approve", "reject"],
+                    "when": _needs_staff_approval,
+                }
+            }
+        )
+        self.log_path = Path(log_path)
+
+    def _process_decision(
+        self,
+        decision: dict[str, Any],
+        tool_call: dict[str, Any],
+        config: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, ToolMessage | None]:
+        """Log every staff decision and make rejections clearly say staff decided."""
+        revised, tool_message = HumanInTheLoopMiddleware._process_decision(
+            decision, tool_call, config
+        )
+        decision_type = str(decision.get("type", ""))
+        reason = str(decision.get("message") or "")
+        if decision_type == "reject" and tool_message is not None:
+            content = (
+                f"Staff rejected the refund. Reason: {reason}"
+                if reason
+                else "Staff rejected the refund."
+            )
+            tool_message = tool_message.model_copy(update={"content": content})
+        log_event(
+            self.log_path,
+            "approval",
+            thread_id=_thread_id(),
+            tool=str(tool_call.get("name", "issue_refund")),
+            decision=decision_type,
+            reason=reason,
+        )
+        return revised, tool_message
+
+
 def build_agent(
     model: Any,
     store: Store,
@@ -457,6 +516,7 @@ def build_agent(
     middleware: list[Any] = [
         _ToolLoggingMiddleware(log_path),
         _InputGuardrailMiddleware(store, log_path),
+        _ApprovalLoggingMiddleware(log_path),
         _R5PIIMiddleware(),
         _OutputGuardrailMiddleware(store, log_path),
     ]
