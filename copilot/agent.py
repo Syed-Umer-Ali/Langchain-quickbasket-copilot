@@ -12,7 +12,9 @@ from langchain.agents.middleware import (
     AgentMiddleware,
     AgentState,
     HumanInTheLoopMiddleware,
+    ModelCallLimitMiddleware,
     PIIMiddleware,
+    ToolCallLimitMiddleware,
     hook_config,
 )
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -517,6 +519,12 @@ def build_agent(
         _ToolLoggingMiddleware(log_path),
         _InputGuardrailMiddleware(store, log_path),
         _ApprovalLoggingMiddleware(log_path),
+        ToolCallLimitMiddleware(
+            tool_name="issue_refund",
+            thread_limit=2,
+            exit_behavior="continue",
+        ),
+        ModelCallLimitMiddleware(run_limit=8, exit_behavior="end"),
         _R5PIIMiddleware(),
         _OutputGuardrailMiddleware(store, log_path),
     ]
