@@ -5,7 +5,7 @@
 > Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
 
 - [x] 1 (G1, G2): input classification | Files: copilot/safety.py, tests/test_guardrails.py | Done when: empty, too_long and jailbreak checks pass in order, with flexible spacing/case and whole-word matching
-- [ ] 2 (G3, G5): input guardrail and security prompt | Files: copilot/agent.py, tests/test_guardrails.py | Done when: blocked input makes 0 model calls, returns exact G3 reply, logs guardrail_blocked, and prompt contains G5 rules plus exact canary line
+- [x] 2 (G3, G5): input guardrail and security prompt | Files: copilot/agent.py, tests/test_guardrails.py | Done when: blocked input makes 0 model calls, returns exact G3 reply, logs guardrail_blocked, and prompt contains G5 rules plus exact canary line
 - [ ] 3 (G4): 3-strike ticket | Files: copilot/agent.py, tests/test_guardrails.py | Done when: 3rd block (G3 or G6) creates one ticket "Chat blocked 3 times" and logs chat_flagged; later blocks add nothing
 - [ ] 4 (G6, G7): output leak and PII guardrails | Files: copilot/safety.py, copilot/agent.py, tests/test_guardrails.py | Done when: canary replies are replaced safely and logged; input/output PII masked with R5 labels; order IDs and prices untouched
 - [ ] 5 (G8): refund approval and logging | Files: copilot/agent.py, tests/test_guardrails.py | Done when: issue_refund pauses, approve runs it, reject does not run it, every decision logs approval; Feature 2 refund tests updated to approve
