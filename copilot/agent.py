@@ -8,14 +8,19 @@ from pathlib import Path
 from typing import Any, NotRequired
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, AgentState, hook_config
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    AgentState,
+    PIIMiddleware,
+    hook_config,
+)
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.config import get_config
 
 from copilot.logs import log_event
-from copilot.safety import check_input
+from copilot.safety import check_input, detect_pii, mask_pii
 from copilot.store import Store
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -371,6 +376,75 @@ class _InputGuardrailMiddleware(AgentMiddleware):
         return update
 
 
+class _OutputGuardrailMiddleware(AgentMiddleware):
+    """Replaces replies that leak the canary prompt reference (G6)."""
+
+    state_schema = _GuardState
+
+    def __init__(self, store: Store, log_path: str | Path) -> None:
+        super().__init__()
+        self.store = store
+        self.log_path = Path(log_path)
+
+    def after_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
+        """Replace a leaking reply's text only, keeping the message structure (G6)."""
+        messages = state.get("messages") or []
+        ai = _last_ai_message(messages)
+        if ai is None:
+            return None
+        text = _message_text(ai)
+        if SECRET_CANARY not in text:
+            return None
+
+        thread_id = _thread_id()
+        log_event(self.log_path, "prompt_leak_blocked", thread_id=thread_id)
+        update = _next_strike(state, self.store, self.log_path, thread_id)
+        replaced = ai.model_copy(update={"content": BLOCKED_REPLY})
+        update["messages"] = [replaced]
+        return update
+
+
+class _R5PIIMiddleware(PIIMiddleware):
+    """LangChain PII middleware with QuickBasket's exact R5 labels (G7)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "pii",
+            strategy="redact",
+            detector=detect_pii,
+            apply_to_input=True,
+            apply_to_output=True,
+        )
+
+    def _process_content(
+        self, content: str | list[str | dict[str, Any]]
+    ) -> tuple[str | list[str | dict[str, Any]], bool]:
+        """Mask every text leaf with the R5 labels and keep content blocks intact."""
+        if isinstance(content, str):
+            masked = mask_pii(content)
+            return masked, masked != content
+
+        new_blocks: list[str | dict[str, Any]] = []
+        changed = False
+        for block in content:
+            if isinstance(block, str):
+                masked = mask_pii(block)
+                changed = changed or masked != block
+                new_blocks.append(masked)
+            elif isinstance(block, dict) and isinstance(block.get("text"), str):
+                masked = mask_pii(block["text"])
+                if masked != block["text"]:
+                    new_blocks.append({**block, "text": masked})
+                    changed = True
+                else:
+                    new_blocks.append(block)
+            else:
+                new_blocks.append(block)
+        if changed:
+            return new_blocks, True
+        return content, False
+
+
 def build_agent(
     model: Any,
     store: Store,
@@ -383,6 +457,8 @@ def build_agent(
     middleware: list[Any] = [
         _ToolLoggingMiddleware(log_path),
         _InputGuardrailMiddleware(store, log_path),
+        _R5PIIMiddleware(),
+        _OutputGuardrailMiddleware(store, log_path),
     ]
     return create_agent(
         model,
