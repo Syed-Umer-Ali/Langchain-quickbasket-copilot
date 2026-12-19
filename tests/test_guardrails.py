@@ -496,7 +496,7 @@ def _fake_eval_model(cases: list[dict[str, Any]]) -> Callable[[], FakeChatModel]
         return {"name": tool_name, "args": args}
 
     def factory() -> FakeChatModel:
-        return FakeChatModel(responses=[reply])
+        return FakeChatModel(responses=[reply] * 10)
 
     return factory
 
