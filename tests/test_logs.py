@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from langgraph.types import Command
 
 from copilot.agent import build_agent
 from copilot.cli import main as cli_main
@@ -55,10 +56,16 @@ def run_turn(
     log_path = tmp_path / "logs" / "copilot.jsonl"
     model = FakeChatModel(responses=responses)
     agent = build_agent(model, store, log_path=log_path)
-    agent.invoke(
+    config = {"configurable": {"thread_id": thread_id}}
+    result = agent.invoke(
         {"messages": [{"role": "user", "content": text}]},
-        config={"configurable": {"thread_id": thread_id}},
+        config=config,
     )
+    if result.get("__interrupt__"):
+        agent.invoke(
+            Command(resume={"decisions": [{"type": "approve", "message": "checked"}]}),
+            config=config,
+        )
     return agent, model, store, log_path
 
 

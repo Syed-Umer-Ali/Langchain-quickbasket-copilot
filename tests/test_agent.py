@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langgraph.types import Command
 
 import copilot.config as config_module
 from copilot.agent import TOOL_NAMES, build_agent
@@ -68,6 +69,11 @@ def run_tool(
         store=store,
     )
     result = ask(agent, prompt)
+    if result.get("__interrupt__"):
+        result = agent.invoke(
+            Command(resume={"decisions": [{"type": "approve", "message": "checked"}]}),
+            config={"configurable": {"thread_id": "t-1"}},
+        )
     return agent, model, store, result
 
 
@@ -364,7 +370,12 @@ def test_R26c_two_agents_share_nothing(tmp_path: Path) -> None:
     )
 
     ask(agent_one, "Agent one message", thread_id="same-id")
-    ask(agent_two, "Agent two message", thread_id="same-id")
+    second = ask(agent_two, "Agent two message", thread_id="same-id")
+    if second.get("__interrupt__"):
+        agent_two.invoke(
+            Command(resume={"decisions": [{"type": "approve", "message": "checked"}]}),
+            config={"configurable": {"thread_id": "same-id"}},
+        )
 
     assert len(store_one.list_tickets()) == 1
     assert store_one.list_refunds() == []

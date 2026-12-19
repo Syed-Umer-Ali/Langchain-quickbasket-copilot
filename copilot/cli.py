@@ -12,6 +12,7 @@ from copilot.agent import build_agent
 from copilot.config import get_model
 from copilot.logs import format_log_line, format_summary, read_logs, summarize_logs
 from copilot.store import Store
+from langgraph.types import Command
 
 DEFAULT_LOG_PATH = "logs/copilot.jsonl"
 
@@ -60,6 +61,50 @@ def _print_tool_calls(chunk: Any, print_fn: PrintFn) -> None:
                 print_fn(f"  -> tool {name} {args}")
 
 
+def _refund_amount(store: Store, args: dict[str, Any]) -> int:
+    """Show the staff member the refund amount the store would allow (G8)."""
+    checked = store.check_refund(
+        str(args.get("order_id", "")),
+        str(args.get("sku", "")),
+        str(args.get("reason", "")),
+    )
+    amount = checked.get("amount", 0)
+    return int(amount) if isinstance(amount, int) else 0
+
+
+def _ask_approvals(
+    store: Store, actions: list[dict[str, Any]], read: InputFn, write: PrintFn
+) -> list[dict[str, str]]:
+    """Show each refund and ask staff for approve/reject with a reason (G8)."""
+    decisions: list[dict[str, str]] = []
+    for action in actions:
+        args = action.get("args") or {}
+        write("Approval needed:")
+        write(f"  order: {args.get('order_id', '')}")
+        write(f"  sku: {args.get('sku', '')}")
+        write(f"  reason: {args.get('reason', '')}")
+        write(f"  amount: {_refund_amount(store, args)}")
+        choice = read("Approve or reject? ").strip().lower()
+        while choice not in ("approve", "reject", "a", "r"):
+            choice = read("Type approve or reject: ").strip().lower()
+        decision = "approve" if choice in ("approve", "a") else "reject"
+        reason = read("Reason: ").strip()
+        decisions.append({"type": decision, "message": reason})
+    return decisions
+
+
+def _last_ai_text(messages: list[Any]) -> str | None:
+    """Return the newest final AI text (ignoring tool-call messages)."""
+    for message in reversed(messages):
+        if getattr(message, "type", None) == "ai" and not getattr(
+            message, "tool_calls", None
+        ):
+            text = _reply_text(message)
+            if text:
+                return text
+    return None
+
+
 def run_chat(
     model: Any,
     store: Store,
@@ -93,26 +138,35 @@ def run_chat(
             continue
 
         last_reply: str | None = None
-        for chunk in agent.stream(
-            {"messages": [{"role": "user", "content": text}]},
-            config={"configurable": {"thread_id": thread_id}},
-            stream_mode="updates",
-        ):
-            _print_tool_calls(chunk, write)
-            if isinstance(chunk, dict):
+        payload: Any = {"messages": [{"role": "user", "content": text}]}
+        while True:
+            interrupted: Any = None
+            for chunk in agent.stream(
+                payload,
+                config={"configurable": {"thread_id": thread_id}},
+                stream_mode="updates",
+            ):
+                _print_tool_calls(chunk, write)
+                if not isinstance(chunk, dict):
+                    continue
+                if "__interrupt__" in chunk:
+                    interrupted = chunk["__interrupt__"]
                 for update in chunk.values():
                     if not isinstance(update, dict):
                         continue
                     messages = update.get("messages")
                     if not isinstance(messages, list):
                         continue
-                    for message in messages:
-                        if getattr(message, "type", None) == "ai" and not getattr(
-                            message, "tool_calls", None
-                        ):
-                            candidate = _reply_text(message)
-                            if candidate:
-                                last_reply = candidate
+                    candidate = _last_ai_text(messages)
+                    if candidate:
+                        last_reply = candidate
+
+            if not interrupted:
+                break
+
+            actions = list(getattr(interrupted[0], "value", {}).get("action_requests", []))
+            decisions = _ask_approvals(store, actions, read, write)
+            payload = Command(resume={"decisions": decisions})
 
         if last_reply is not None:
             write(f"Copilot: {last_reply}")
