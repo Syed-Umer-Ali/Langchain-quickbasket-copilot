@@ -11,5 +11,5 @@
 - [x] 5 (B2, B5): `/approve` and thread ownership | Files: backend/main.py | Done when: owner can approve/reject a pending refund, non-owner is refused, and decisions are logged
 - [x] 6 (B3): `/tickets`, `/refunds`, `/logs/summary` | Files: backend/main.py | Done when: caller sees only own tickets/refunds and summary has exact keys
 - [x] 7 (B6, frontend prep): Postgres checkpointer, static frontend mount, packages | Files: pyproject.toml, uv.lock, backend/main.py | Done when: app uses Postgres when `DATABASE_URL` is set, falls back to memory otherwise, and serves `frontend/` if present
-- [ ] 8 (B1-B9): tests at the end (ask user first) | Files: tests/test_backend.py | Done when: backend tests pass with fake model/repository/auth and full `uv run pytest` is green
-- [ ] Last: hand check with uvicorn, set spec status Done | Done when: app starts, `/api/config` and protected endpoints respond, tests green, PR merged
+- [x] 8 (B1-B9): tests at the end (ask user first) | Files: tests/test_backend.py | Done when: backend tests pass with fake model/repository/auth and full `uv run pytest` is green
+- [x] Last: hand check with uvicorn, set spec status Done | Done when: app starts, `/api/config` and protected endpoints respond, tests green, PR merged

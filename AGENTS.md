@@ -18,7 +18,7 @@ QuickBasket Support Copilot is an AI customer-support copilot for QuickBasket, a
 ## 3. Commands
 - Install: `uv sync` (in `quickbasket-copilot/`); frontend needs no install or build step.
 - Check the model and key: `uv run python -m copilot.config`
-- Run tests: `uv run pytest`; frontend: `cd frontend && node --test tests/`
+- Run tests: `uv run pytest`; frontend: `cd frontend && node --test`
 - Run the app:
   - CLI chat: `uv run python -m copilot.cli chat`
   - CLI logs: `uv run python -m copilot.cli logs` and `uv run python -m copilot.cli logs --last 20`

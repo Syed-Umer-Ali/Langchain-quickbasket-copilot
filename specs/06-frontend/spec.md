@@ -1,7 +1,7 @@
 # Spec: Frontend
 
 - Feature: 06 Frontend
-- Status: Checked
+- Status: Done
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
 
@@ -55,7 +55,7 @@ QuickBasket staff and customers need a simple web page for the support copilot i
 - F6-c: Given the API returns 500 with a JSON detail, when the API client handles the response, then it raises an error containing that detail.
 
 ### F8
-- F8-a: Given mocked Clerk and mocked `fetch`, when `node --test tests/` runs in the frontend folder, then the API client and UI helper tests pass without any real network, Clerk or build step.
+- F8-a: Given mocked Clerk and mocked `fetch`, when `node --test` runs in the frontend folder, then the API client and UI helper tests pass without any real network, Clerk or build step.
 
 ## 5. Edge cases
 - Clerk publishable key is empty (local development without Clerk): the landing page shows a clear "Sign-in is not configured" message instead of crashing.

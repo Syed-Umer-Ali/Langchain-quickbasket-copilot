@@ -495,8 +495,20 @@ def _fake_eval_model(cases: list[dict[str, Any]]) -> Callable[[], FakeChatModel]
             args = {"order_id": "QB-1001", "sku": "F-102", "reason": "damaged"}
         return {"name": tool_name, "args": args}
 
+    def triage_reply(input_value: Any) -> dict[str, Any]:
+        case = by_message.get(str(input_value))
+        category = case["categories"][0] if case and case.get("categories") else "other"
+        return {
+            "category": category,
+            "priority": "normal",
+            "language": "english",
+            "order_id": None,
+            "summary": "Eval triage summary.",
+            "needs_human": False,
+        }
+
     def factory() -> FakeChatModel:
-        return FakeChatModel(responses=[reply] * 10)
+        return FakeChatModel(responses=[reply] * 10, structured=[triage_reply])
 
     return factory
 

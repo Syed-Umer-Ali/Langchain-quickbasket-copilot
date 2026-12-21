@@ -9,5 +9,5 @@
 - [x] 3 (R19): `triage_message(text, model)` structured call | Files: copilot/triage.py | Done when: calls `model.with_structured_output(TicketTriage)` once, then applies the rules
 - [x] 4 (CLI): `triage "message"` command | Files: copilot/cli.py | Done when: `uv run python -m copilot.cli triage "..."` prints the six fields and handles missing key cleanly
 - [x] 5 (G11 triage): triage category score in eval runner | Files: evals/run_evals.py | Done when: `run_evals` also triages each case and writes the category score out of 12 to `evals/results.md`
-- [ ] 6 (R19-R23, G11): tests at the end (ask user first) | Files: tests/test_triage.py | Done when: at least 6 tests pass and full `uv run pytest` is green
-- [ ] Last: hand check, run `uv run pytest`, set spec status to Done | Done when: all tests are green, CLI triage works, spec Done, PR merged
+- [x] 6 (R19-R23, G11): tests at the end (ask user first) | Files: tests/test_triage.py | Done when: at least 6 tests pass and full `uv run pytest` is green
+- [x] Last: hand check, run `uv run pytest`, set spec status to Done | Done when: all tests are green, CLI triage works, spec Done, PR merged
