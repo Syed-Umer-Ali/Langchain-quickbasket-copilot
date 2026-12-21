@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QuickBasket Support Copilot</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="page page-landing">
+  <header class="site-header">
+    <a class="brand" href="/">
+      <span class="brand-mark">QB</span>
+      <span>QuickBasket <small>Support Copilot</small></span>
+    </a>
+    <nav class="site-nav">
+      <a href="/chat.html">Chat</a>
+      <a href="/staff.html">Staff panel</a>
+    </nav>
+  </header>
+
+  <main class="landing">
+    <section class="hero">
+      <p class="eyebrow">SMIT BootCamp 8.0 · LangChain project</p>
+      <h1>Support customers faster, with guardrails on.</h1>
+      <p class="lede">
+        Look up orders, check refund rules, create tickets and ask staff before
+        any money moves. Every message is checked for jailbreaks and personal
+        data before anyone sees it.
+      </p>
+      <ul class="feature-list">
+        <li>Order lookup, product search and refund checks with real store tools</li>
+        <li>Input, output and PII guardrails on every message</li>
+        <li>Staff approval for every refund, with call limits</li>
+        <li>JSONL logs, tickets and refund history for staff</li>
+      </ul>
+    </section>
+
+    <section class="card signin-card">
+      <h2>Sign in</h2>
+      <p id="config-status" class="muted">Loading sign-in…</p>
+      <div id="clerk-signin"></div>
+      <p id="auth-error" class="error" hidden></p>
+    </section>
+  </main>
+
+  <script type="module" src="/js/landing.js"></script>
+</body>
+</html>
