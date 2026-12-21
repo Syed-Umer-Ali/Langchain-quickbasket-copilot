@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staff panel · QuickBasket Support Copilot</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="page page-app">
+  <header class="site-header">
+    <a class="brand" href="/">
+      <span class="brand-mark">QB</span>
+      <span>QuickBasket <small>Support Copilot</small></span>
+    </a>
+    <nav class="site-nav">
+      <a href="/chat.html">Chat</a>
+      <span id="user-email" class="muted"></span>
+      <button id="sign-out-btn" class="btn btn-ghost" type="button">Sign out</button>
+    </nav>
+  </header>
+
+  <main class="staff-layout">
+    <div class="staff-toolbar">
+      <h1>Staff panel</h1>
+      <button id="refresh-btn" class="btn btn-secondary" type="button">Refresh</button>
+    </div>
+    <p id="staff-error" class="error" role="alert" hidden></p>
+
+    <section class="card">
+      <h2>Waiting refund approvals</h2>
+      <div id="pending-approvals"></div>
+    </section>
+
+    <div class="staff-grid">
+      <section class="card">
+        <h2>Tickets</h2>
+        <div id="tickets-list"></div>
+      </section>
+      <section class="card">
+        <h2>Refunds</h2>
+        <div id="refunds-list"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Log summary</h2>
+      <div id="log-summary"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/staff.js"></script>
+</body>
+</html>
