@@ -137,7 +137,7 @@ async function main() {
     return;
   }
 
-  if (!clerk || !clerk.user) {
+  if (!clerk || !(clerk.user || clerk.isSignedIn)) {
     showError("Please sign in from the landing page to use the chat.");
     formEl.querySelectorAll("input, button").forEach((element) => {
       element.disabled = true;

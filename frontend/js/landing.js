@@ -35,8 +35,9 @@ async function main() {
     statusEl.textContent = "Sign in to open the chat workspace and staff panel.";
     if (typeof clerk.mountSignIn === "function") {
       clerk.mountSignIn(signInEl, {
-        afterSignInUrl: "/chat.html",
-        afterSignUpUrl: "/chat.html",
+        withSignUp: true,
+        fallbackRedirectUrl: "/chat.html",
+        signUpFallbackRedirectUrl: "/chat.html",
       });
     } else {
       signInEl.innerHTML =
@@ -47,7 +48,7 @@ async function main() {
     }
     if (typeof clerk.addListener === "function") {
       clerk.addListener((resources) => {
-        if (resources && resources.user) {
+        if ((resources && resources.user) || clerk.user) {
           window.location.href = "/chat.html";
         }
       });

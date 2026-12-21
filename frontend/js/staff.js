@@ -114,7 +114,7 @@ async function main() {
     return;
   }
 
-  if (!clerk || !clerk.user) {
+  if (!clerk || !(clerk.user || clerk.isSignedIn)) {
     showError("Please sign in from the landing page to view the staff panel.");
     refreshBtn.disabled = true;
     return;
