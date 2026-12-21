@@ -12,6 +12,7 @@ from copilot.agent import build_agent
 from copilot.config import get_model
 from copilot.logs import format_log_line, format_summary, read_logs, summarize_logs
 from copilot.store import Store
+from copilot.triage import triage_message
 from langgraph.types import Command
 
 DEFAULT_LOG_PATH = "logs/copilot.jsonl"
@@ -188,6 +189,23 @@ def run_logs(
     return 0
 
 
+def run_triage(
+    text: str,
+    model: Any,
+    print_fn: PrintFn | None = None,
+) -> int:
+    """Print the triage result for one customer message (R19)."""
+    write = print if print_fn is None else print_fn
+    result = triage_message(text, model)
+    write(f"category: {result.category}")
+    write(f"priority: {result.priority}")
+    write(f"language: {result.language}")
+    write(f"order_id: {result.order_id or 'none'}")
+    write(f"summary: {result.summary}")
+    write(f"needs_human: {str(result.needs_human).lower()}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point for `python -m copilot.cli`."""
     parser = argparse.ArgumentParser(
@@ -197,6 +215,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     subcommands = parser.add_subparsers(dest="command", required=True)
 
     subcommands.add_parser("chat", help="chat with the support copilot in the terminal")
+    triage_parser = subcommands.add_parser(
+        "triage", help="triage one customer message into a fixed shape"
+    )
+    triage_parser.add_argument("message", help="the customer message to triage")
     logs_parser = subcommands.add_parser(
         "logs", help="show the log summary or the last log lines"
     )
@@ -218,6 +240,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         run_chat(model, Store())
         return 0
+
+    if args.command == "triage":
+        try:
+            model = get_model()
+        except RuntimeError as exc:
+            print(f"Configuration error: {exc}", file=sys.stderr)
+            return 1
+        return run_triage(args.message, model)
 
     if args.command == "logs":
         return run_logs(last=args.last)
