@@ -70,7 +70,8 @@ const state = {
   ticketsOpen: false,
   staffTickets: [],
   staffSelected: null,
-  staffBusy: false
+  staffBusy: false,
+  staffRefreshTimer: null
 };
 
 function makeChatId() {
@@ -89,6 +90,7 @@ function showStaffLoginError(message) {
 }
 
 function showLogin() {
+  stopStaffAutoRefresh();
   chatView.hidden = true;
   staffView.hidden = true;
   loginView.hidden = false;
@@ -112,6 +114,7 @@ function showStaff(username) {
   staffName.textContent = username ? `— ${username}` : "";
   staffActionMessage.textContent = "";
   loadStaffTickets();
+  startStaffAutoRefresh();
 }
 
 function addMessage(role, text, options = {}) {
@@ -454,9 +457,13 @@ function mergeSelectedTicket() {
   }
 }
 
-async function loadStaffTickets() {
+async function loadStaffTickets({ silent = false } = {}) {
   const scope = staffScopeSelect.value || "all";
-  setStaffMessage("Loading tickets…");
+  if (!silent) {
+    setStaffMessage("Refreshing tickets…");
+    staffRefreshButton.disabled = true;
+    staffRefreshButton.textContent = "Refreshing…";
+  }
   try {
     const tickets = await api.getStaffTickets(scope);
     state.staffTickets = tickets;
@@ -468,13 +475,38 @@ async function loadStaffTickets() {
     } else {
       staffDetail.hidden = true;
     }
-    setStaffMessage(tickets.length === 0 ? "No tickets yet." : "");
+    const stamp = new Date().toLocaleTimeString();
+    const count = tickets.length === 1 ? "1 ticket" : `${tickets.length} tickets`;
+    setStaffMessage(
+      tickets.length === 0 ? `No tickets yet. Checked at ${stamp}.` : `Updated ${count} at ${stamp}.`
+    );
   } catch (error) {
     if (staffHandleAuthError(error)) {
       return;
     }
     setStaffMessage((error && error.message) || "Could not load tickets.");
+  } finally {
+    if (!silent) {
+      staffRefreshButton.disabled = false;
+      staffRefreshButton.textContent = "Refresh";
+    }
   }
+}
+
+function stopStaffAutoRefresh() {
+  if (state.staffRefreshTimer) {
+    clearInterval(state.staffRefreshTimer);
+    state.staffRefreshTimer = null;
+  }
+}
+
+function startStaffAutoRefresh() {
+  stopStaffAutoRefresh();
+  state.staffRefreshTimer = setInterval(() => {
+    if (!staffView.hidden && api.isStaffLoggedIn() && !state.staffBusy) {
+      loadStaffTickets({ silent: true });
+    }
+  }, 15000);
 }
 
 async function selectStaffTicket(ticketId) {
@@ -535,6 +567,7 @@ async function runStaffAction(action, successMessage) {
 }
 
 async function staffLogout() {
+  stopStaffAutoRefresh();
   await api.staffLogout();
   try {
     window.sessionStorage.removeItem(STAFF_NAME_KEY);
@@ -638,9 +671,9 @@ if (suggestionsBox) {
   });
 }
 
-staffRefreshButton.addEventListener("click", loadStaffTickets);
+staffRefreshButton.addEventListener("click", () => loadStaffTickets());
 staffLogoutButton.addEventListener("click", staffLogout);
-staffScopeSelect.addEventListener("change", loadStaffTickets);
+staffScopeSelect.addEventListener("change", () => loadStaffTickets());
 
 staffReplyForm.addEventListener("submit", async (event) => {
   event.preventDefault();

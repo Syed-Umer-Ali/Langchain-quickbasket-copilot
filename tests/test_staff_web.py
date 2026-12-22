@@ -156,4 +156,7 @@ def test_staff_ui_present_on_login_page() -> None:
     assert "Staff login" in html
     assert "api.staffLogin" in app_js
     assert "loadStaffTickets" in app_js
+    assert "startStaffAutoRefresh" in app_js
+    assert "Refreshing tickets" in app_js
+    assert "Updated " in app_js
     assert "localStorage" not in app_js
