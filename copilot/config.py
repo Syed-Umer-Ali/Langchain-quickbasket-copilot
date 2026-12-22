@@ -21,6 +21,9 @@ DEFAULT_EMBEDDING_DIM = "768"
 DEFAULT_QDRANT_PATH = "qdrant_data"
 DEFAULT_QDRANT_COLLECTION = "quickbasket_help"
 DEFAULT_MIN_SCORE = "0.6"
+DEFAULT_DB_PATH = "db/quickbasket.db"
+DEFAULT_LOG_PATH = "logs/copilot.jsonl"
+VERCEL_TMP = "/tmp"
 
 PROVIDER_KEY_NAMES: dict[str, str] = {
     "groq": "GROQ_API_KEY",
@@ -36,6 +39,16 @@ def _load_settings() -> None:
 def _setting(name: str) -> str:
     """Return a setting from the environment, stripped of surrounding spaces."""
     return os.getenv(name, "").strip()
+
+
+def is_vercel() -> bool:
+    """Return True when running inside a Vercel deployment."""
+    return bool(_setting("VERCEL") or _setting("VERCEL_ENV"))
+
+
+def _runtime_default(local_default: str, vercel_default: str) -> str:
+    """Use a writable /tmp path on Vercel (its project folder is read-only)."""
+    return vercel_default if is_vercel() else local_default
 
 
 def _requests_per_minute() -> float:
@@ -91,7 +104,9 @@ def qdrant_collection() -> str:
 def qdrant_path() -> str:
     """Return the local Qdrant folder used when QDRANT_URL is empty."""
     _load_settings()
-    return _setting("QDRANT_PATH") or DEFAULT_QDRANT_PATH
+    return _setting("QDRANT_PATH") or _runtime_default(
+        DEFAULT_QDRANT_PATH, f"{VERCEL_TMP}/qdrant_data"
+    )
 
 
 def min_score() -> float:
@@ -107,7 +122,17 @@ def min_score() -> float:
 def db_path() -> str:
     """Return the SQLite database path for tickets and refunds."""
     _load_settings()
-    return _setting("DB_PATH") or "db/quickbasket.db"
+    return _setting("DB_PATH") or _runtime_default(
+        DEFAULT_DB_PATH, f"{VERCEL_TMP}/quickbasket.db"
+    )
+
+
+def log_path() -> str:
+    """Return the JSONL log path; Vercel uses /tmp because the project is read-only."""
+    _load_settings()
+    return _setting("LOG_PATH") or _runtime_default(
+        DEFAULT_LOG_PATH, f"{VERCEL_TMP}/copilot.jsonl"
+    )
 
 
 def frontend_origin() -> str:

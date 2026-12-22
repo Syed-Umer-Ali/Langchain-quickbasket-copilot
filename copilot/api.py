@@ -18,11 +18,13 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
 from copilot.config import (
+    DEFAULT_LOG_PATH,
     db_path as settings_db_path,
     frontend_origin as settings_frontend_origin,
     get_embeddings,
     get_model,
     get_vector_client,
+    log_path as settings_log_path,
     max_messages_per_10_min,
     min_score,
     qdrant_collection,
@@ -152,7 +154,10 @@ def create_app(
     max_messages: int | None = None,
 ) -> FastAPI:
     """Create the customer assistant FastAPI app; None parts come from settings."""
-    log_path = str(log_path)
+    if str(log_path) == DEFAULT_LOG_PATH:
+        log_path = settings_log_path()
+    else:
+        log_path = str(log_path)
     if customers is None:
         customers = load_customers()
     if model is None:
