@@ -262,11 +262,12 @@ def run_evals(
 
 def main() -> int:
     try:
-        get_model()
+        model = get_model()
     except RuntimeError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 1
-    summary = run_evals()
+    # Share one model so its rate limiter paces the whole run, not each row.
+    summary = run_evals(model_factory=lambda: model)
     print(
         f"First tool correct: {summary['first_tool_correct']}/{summary['first_tool_total']}"
     )
