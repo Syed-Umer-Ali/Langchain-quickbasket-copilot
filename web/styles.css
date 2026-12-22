@@ -1,0 +1,326 @@
+:root {
+  --bg: #f4f7f4;
+  --card: #ffffff;
+  --ink: #1d2a1f;
+  --muted: #5d6b60;
+  --brand: #1f7a4d;
+  --brand-dark: #17603c;
+  --user: #1f7a4d;
+  --assistant: #eef3ee;
+  --border: #d7e0d8;
+  --error: #b42318;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.app {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 2px 10px rgba(20, 50, 30, 0.05);
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+  color: var(--brand);
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+label {
+  display: block;
+  margin: 12px 0 4px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 1rem;
+  background: #fff;
+  color: var(--ink);
+}
+
+input:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+button {
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--brand);
+  color: var(--brand-dark);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.login button[type="submit"],
+.composer button {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px 14px;
+}
+
+.login button[type="submit"]:hover:not(:disabled),
+.composer button:hover:not(:disabled) {
+  background: var(--brand-dark);
+  color: #fff;
+}
+
+.error {
+  margin: 10px 0 0;
+  color: var(--error);
+  font-size: 0.92rem;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 70vh;
+}
+
+.chat[hidden] {
+  display: none;
+}
+
+.chat-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actions button {
+  padding: 7px 10px;
+  font-size: 0.85rem;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  max-height: 52vh;
+  padding: 4px 2px;
+}
+
+.message {
+  max-width: 88%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.message.user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.message.assistant,
+.message.typing {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.bubble {
+  padding: 10px 12px;
+  border-radius: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message.user .bubble {
+  background: var(--user);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.message.assistant .bubble,
+.message.typing .bubble {
+  background: var(--assistant);
+  color: var(--ink);
+  border-bottom-left-radius: 4px;
+}
+
+.message.typing .bubble {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.sources {
+  font-size: 0.82rem;
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+.sources strong {
+  font-weight: 700;
+}
+
+.ticket-badge {
+  display: inline-block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--brand-dark);
+  background: #e3f2e8;
+  border: 1px solid #b9dcc6;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+.composer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.composer input {
+  flex: 1 1 180px;
+}
+
+.composer button {
+  width: auto;
+  margin-top: 0;
+  flex: 0 0 auto;
+}
+
+.tickets {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.tickets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tickets-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ticket-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.ticket-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.ticket-summary {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.ticket-reply {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .app {
+    padding: 8px;
+  }
+
+  .card {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .message {
+    max-width: 94%;
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .actions button {
+    flex: 1 1 auto;
+  }
+
+  .composer button {
+    width: 100%;
+  }
+}
