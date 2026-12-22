@@ -7,35 +7,83 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div class="page-glow" aria-hidden="true"></div>
   <main class="app">
-    <section id="login-view" class="card login">
-      <h1>QuickBasket</h1>
-      <p class="muted">Sign in with your customer ID and the last 4 digits of your phone number.</p>
-      <form id="login-form" novalidate>
-        <label for="customer-id">Customer ID</label>
-        <input id="customer-id" name="customer_id" autocomplete="username" placeholder="C-101" required>
-        <label for="last4">Last 4 phone digits</label>
-        <input id="last4" name="last4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4567" required>
-        <p id="login-error" class="error" role="alert" hidden></p>
-        <button id="login-button" type="submit">Log in</button>
-      </form>
+    <section id="login-view" class="login-shell">
+      <header class="brand-hero">
+        <div class="brand-mark" aria-hidden="true">QB</div>
+        <div>
+          <p class="eyebrow">QuickBasket Karachi</p>
+          <h1>Customer Assistant</h1>
+          <p class="muted">Orders, refunds and store help — fast, private and always on.</p>
+        </div>
+      </header>
+
+      <div class="login-grid">
+        <section class="card login customer-card">
+          <div class="card-title">
+            <span class="avatar customer-avatar" aria-hidden="true">C</span>
+            <div>
+              <h2>Customer login</h2>
+              <p class="muted">Use your customer ID and the last 4 digits of your phone number.</p>
+            </div>
+          </div>
+          <form id="login-form" novalidate>
+            <label for="customer-id">Customer ID</label>
+            <input id="customer-id" name="customer_id" autocomplete="username" placeholder="C-101" required>
+            <label for="last4">Last 4 phone digits</label>
+            <input id="last4" name="last4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4567" required>
+            <p id="login-error" class="error" role="alert" hidden></p>
+            <button id="login-button" type="submit">Log in as customer</button>
+          </form>
+        </section>
+
+        <section class="card login staff-card">
+          <div class="card-title">
+            <span class="avatar staff-avatar" aria-hidden="true">S</span>
+            <div>
+              <h2>Staff login</h2>
+              <p class="muted">Open the ticket desk to reply, update tickets and review refunds.</p>
+            </div>
+          </div>
+          <form id="staff-login-form" novalidate>
+            <label for="staff-username">Username</label>
+            <input id="staff-username" name="username" autocomplete="username" placeholder="admin" required>
+            <label for="staff-password">Password</label>
+            <input id="staff-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+            <p id="staff-login-error" class="error" role="alert" hidden></p>
+            <button id="staff-login-button" type="submit">Log in as staff</button>
+          </form>
+        </section>
+      </div>
     </section>
 
     <section id="chat-view" class="card chat" hidden>
       <header class="chat-header">
         <div class="who">
-          <strong>QuickBasket</strong>
-          <span id="customer-name" class="muted"></span>
+          <span class="avatar customer-avatar" aria-hidden="true">QB</span>
+          <div class="who-text">
+            <strong>QuickBasket Assistant</strong>
+            <span id="customer-name" class="muted"></span>
+          </div>
+          <span class="online-dot" title="Online"></span>
         </div>
         <nav class="actions" aria-label="Chat actions">
           <button id="new-chat-button" type="button">New chat</button>
           <button id="my-tickets-button" type="button">My tickets</button>
-          <button id="person-button" type="button">Talk to a person</button>
-          <button id="logout-button" type="button">Log out</button>
+          <button id="person-button" type="button" class="accent">Talk to a person</button>
+          <button id="logout-button" type="button" class="ghost">Log out</button>
         </nav>
       </header>
 
       <div id="messages" class="messages" aria-live="polite"></div>
+
+      <div class="suggestions" id="suggestions" aria-label="Sample questions">
+        <button type="button" class="chip" data-question="How much is the delivery fee?">Delivery fee</button>
+        <button type="button" class="chip" data-question="What is the refund policy for milk and fresh items?">Refund policy</button>
+        <button type="button" class="chip" data-question="Where is my order QB-1001?">Track my order</button>
+        <button type="button" class="chip" data-question="Do you have a shop in Lahore?">Shop in Lahore?</button>
+      </div>
 
       <form id="chat-form" class="composer">
         <input id="message-input" autocomplete="off" placeholder="Type your message..." aria-label="Message">
@@ -50,6 +98,79 @@
         <ul id="tickets-list" class="tickets-list"></ul>
         <p id="tickets-empty" class="muted" hidden>No tickets yet.</p>
       </section>
+    </section>
+
+    <section id="staff-view" class="card staff-desk" hidden>
+      <header class="chat-header">
+        <div class="who">
+          <span class="avatar staff-avatar" aria-hidden="true">S</span>
+          <div class="who-text">
+            <strong>Staff Ticket Desk</strong>
+            <span id="staff-name" class="muted"></span>
+          </div>
+        </div>
+        <nav class="actions" aria-label="Staff actions">
+          <button id="staff-refresh-button" type="button">Refresh</button>
+          <button id="staff-logout-button" type="button" class="ghost">Log out</button>
+        </nav>
+      </header>
+
+      <div class="staff-stats" id="staff-stats"></div>
+
+      <div class="staff-layout">
+        <aside class="staff-list-panel" aria-label="Tickets">
+          <div class="staff-list-head">
+            <h2>Tickets</h2>
+            <select id="staff-scope" aria-label="Ticket filter">
+              <option value="open">Open only</option>
+              <option value="all" selected>All tickets</option>
+            </select>
+          </div>
+          <ul id="staff-tickets-list" class="tickets-list"></ul>
+          <p id="staff-tickets-empty" class="muted" hidden>No tickets yet.</p>
+        </aside>
+
+        <section class="staff-detail" id="staff-detail" hidden aria-label="Ticket details">
+          <div class="staff-detail-head">
+            <div>
+              <p class="eyebrow" id="staff-ticket-id"></p>
+              <h2 id="staff-ticket-title">Ticket</h2>
+            </div>
+            <span id="staff-ticket-badge" class="ticket-badge"></span>
+          </div>
+          <div id="staff-ticket-meta" class="meta-grid"></div>
+          <div class="detail-block">
+            <h3>Customer message</h3>
+            <p id="staff-ticket-summary" class="ticket-summary"></p>
+            <p id="staff-ticket-chat" class="ticket-reply"></p>
+          </div>
+          <div class="detail-block" id="staff-refund-box" hidden>
+            <h3>Refund review</h3>
+            <p id="staff-refund-info" class="ticket-summary"></p>
+            <div class="refund-actions">
+              <button id="staff-approve-button" type="button" class="approve">Approve refund</button>
+              <input id="staff-reject-reason" placeholder="Reject reason (optional)" aria-label="Reject reason">
+              <button id="staff-reject-button" type="button" class="danger">Reject refund</button>
+            </div>
+          </div>
+          <div class="detail-block">
+            <h3>Staff reply</h3>
+            <p id="staff-ticket-reply" class="ticket-reply"></p>
+            <form id="staff-reply-form" class="composer">
+              <input id="staff-reply-input" autocomplete="off" placeholder="Write a reply to the customer..." aria-label="Staff reply">
+              <button type="submit">Send reply</button>
+            </form>
+          </div>
+          <div class="detail-block">
+            <h3>Change status</h3>
+            <div class="status-row">
+              <select id="staff-stage-select" aria-label="New status"></select>
+              <button id="staff-stage-button" type="button">Update status</button>
+            </div>
+          </div>
+          <p id="staff-action-message" class="muted" role="status"></p>
+        </section>
+      </div>
     </section>
   </main>
 

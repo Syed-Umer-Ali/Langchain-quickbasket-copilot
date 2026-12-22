@@ -23,6 +23,8 @@ DEFAULT_QDRANT_COLLECTION = "quickbasket_help"
 DEFAULT_MIN_SCORE = "0.6"
 DEFAULT_DB_PATH = "db/quickbasket.db"
 DEFAULT_LOG_PATH = "logs/copilot.jsonl"
+DEFAULT_STAFF_USERNAME = "admin"
+DEFAULT_STAFF_PASSWORD = "admin123"
 VERCEL_TMP = "/tmp"
 
 PROVIDER_KEY_NAMES: dict[str, str] = {
@@ -145,6 +147,18 @@ def max_messages_per_10_min() -> int:
     """Return the G15 per-customer chat message limit."""
     _load_settings()
     return _positive_int("MAX_MESSAGES_PER_10_MIN", "20")
+
+
+def staff_username() -> str:
+    """Return the staff web login username (server-side setting)."""
+    _load_settings()
+    return _setting("STAFF_USERNAME") or DEFAULT_STAFF_USERNAME
+
+
+def staff_password() -> str:
+    """Return the staff web login password (server-side setting)."""
+    _load_settings()
+    return _setting("STAFF_PASSWORD") or DEFAULT_STAFF_PASSWORD
 
 
 def get_embeddings() -> Any:
