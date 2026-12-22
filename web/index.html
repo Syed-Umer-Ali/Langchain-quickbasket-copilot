@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QuickBasket Customer Assistant</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <section id="login-view" class="card login">
+      <h1>QuickBasket</h1>
+      <p class="muted">Sign in with your customer ID and the last 4 digits of your phone number.</p>
+      <form id="login-form" novalidate>
+        <label for="customer-id">Customer ID</label>
+        <input id="customer-id" name="customer_id" autocomplete="username" placeholder="C-101" required>
+        <label for="last4">Last 4 phone digits</label>
+        <input id="last4" name="last4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4567" required>
+        <p id="login-error" class="error" role="alert" hidden></p>
+        <button id="login-button" type="submit">Log in</button>
+      </form>
+    </section>
+
+    <section id="chat-view" class="card chat" hidden>
+      <header class="chat-header">
+        <div class="who">
+          <strong>QuickBasket</strong>
+          <span id="customer-name" class="muted"></span>
+        </div>
+        <nav class="actions" aria-label="Chat actions">
+          <button id="new-chat-button" type="button">New chat</button>
+          <button id="my-tickets-button" type="button">My tickets</button>
+          <button id="person-button" type="button">Talk to a person</button>
+          <button id="logout-button" type="button">Log out</button>
+        </nav>
+      </header>
+
+      <div id="messages" class="messages" aria-live="polite"></div>
+
+      <form id="chat-form" class="composer">
+        <input id="message-input" autocomplete="off" placeholder="Type your message..." aria-label="Message">
+        <button id="send-button" type="submit">Send</button>
+      </form>
+
+      <section id="tickets-panel" class="tickets" hidden aria-label="My tickets">
+        <div class="tickets-head">
+          <h2>My tickets</h2>
+          <button id="close-tickets-button" type="button">Close</button>
+        </div>
+        <ul id="tickets-list" class="tickets-list"></ul>
+        <p id="tickets-empty" class="muted" hidden>No tickets yet.</p>
+      </section>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
