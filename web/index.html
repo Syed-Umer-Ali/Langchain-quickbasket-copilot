@@ -30,9 +30,9 @@
           </div>
           <form id="login-form" novalidate>
             <label for="customer-id">Customer ID</label>
-            <input id="customer-id" name="customer_id" autocomplete="username" placeholder="C-101" required>
+            <input id="customer-id" name="customer_id" autocomplete="username" placeholder="Enter your customer ID" required>
             <label for="last4">Last 4 phone digits</label>
-            <input id="last4" name="last4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4567" required>
+            <input id="last4" name="last4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits" required>
             <p id="login-error" class="error" role="alert" hidden></p>
             <button id="login-button" type="submit">Log in as customer</button>
           </form>
@@ -48,9 +48,9 @@
           </div>
           <form id="staff-login-form" novalidate>
             <label for="staff-username">Username</label>
-            <input id="staff-username" name="username" autocomplete="username" placeholder="admin" required>
+            <input id="staff-username" name="username" autocomplete="username" placeholder="Enter username" required>
             <label for="staff-password">Password</label>
-            <input id="staff-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+            <input id="staff-password" name="password" type="password" autocomplete="current-password" placeholder="Enter password" required>
             <p id="staff-login-error" class="error" role="alert" hidden></p>
             <button id="staff-login-button" type="submit">Log in as staff</button>
           </form>
