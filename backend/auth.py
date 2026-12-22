@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Header, HTTPException, Request
 from jwt import PyJWKClient
 import jwt
 
@@ -40,10 +40,11 @@ def verify_clerk_token(token: str, settings: BackendSettings) -> str:
 
 
 def get_current_user(
+    request: Request,
     authorization: str | None = Header(default=None),
-    settings: BackendSettings = Depends(get_settings),
 ) -> str:
     """FastAPI dependency: return the verified Clerk user ID or raise 401."""
+    settings = getattr(request.app.state, "settings", None) or get_settings()
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Missing bearer token")
     token = authorization.split(" ", 1)[1].strip()
