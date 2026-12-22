@@ -225,6 +225,90 @@ def run_rebuild_index(print_fn: PrintFn | None = None) -> int:
     return 0
 
 
+def run_staff(args: Any, print_fn: PrintFn | None = None) -> int:
+    """Staff desk commands: tickets, ticket, reply, status, approve, reject (T11)."""
+    write = print if print_fn is None else print_fn
+    from copilot.config import db_path
+    from copilot.tickets import (
+        TicketDesk,
+        approve_refund_ticket,
+        reject_refund_ticket,
+    )
+
+    desk = TicketDesk(db_path=db_path(), log_path=DEFAULT_LOG_PATH)
+    command = getattr(args, "staff_command", None)
+
+    if command == "tickets":
+        tickets = desk.open_tickets()
+        if not tickets:
+            write("No open tickets.")
+            return 0
+        for ticket in tickets:
+            write(
+                f"{ticket['ticket_id']} [{ticket['priority']}] {ticket['status']} "
+                f"{ticket['customer_id']} {ticket['summary']}"
+            )
+        return 0
+
+    if command == "ticket":
+        ticket = desk.get(args.ticket_id)
+        if ticket is None:
+            write("Ticket not found.")
+            return 1
+        for key in (
+            "ticket_id",
+            "customer_id",
+            "order_id",
+            "category",
+            "priority",
+            "status",
+            "reason",
+            "summary",
+            "chat_summary",
+            "created_at",
+            "updated_at",
+            "staff_reply",
+            "internal_note",
+            "refund_sku",
+            "refund_amount",
+            "refund_reason",
+            "language",
+            "needs_human",
+        ):
+            write(f"{key}: {ticket.get(key)}")
+        return 0
+
+    if command == "reply":
+        result = desk.reply(args.ticket_id, args.text)
+        write("Reply saved." if result.get("ok") else f"Error: {result.get('error')}")
+        return 0 if result.get("ok") else 1
+
+    if command == "status":
+        result = desk.set_status(args.ticket_id, args.status)
+        write(
+            f"Status changed to {args.status}."
+            if result.get("ok")
+            else f"Error: {result.get('error')}"
+        )
+        return 0 if result.get("ok") else 1
+
+    if command == "approve":
+        store = Store(db_path=db_path())
+        result = approve_refund_ticket(desk, store, args.ticket_id)
+        if result.get("ok"):
+            write(f"Refund approved: {result['refund_id']} (Rs {result['amount']}).")
+            return 0
+        write(f"Error: {result.get('error')}")
+        return 1
+
+    if command == "reject":
+        result = reject_refund_ticket(desk, args.ticket_id, args.reason)
+        write("Refund rejected." if result.get("ok") else f"Error: {result.get('error')}")
+        return 0 if result.get("ok") else 1
+
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point for `python -m copilot.cli`."""
     parser = argparse.ArgumentParser(
@@ -237,6 +321,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     subcommands.add_parser(
         "rebuild-index", help="rebuild the help center knowledge base index"
     )
+    staff_parser = subcommands.add_parser(
+        "staff", help="work with customer tickets from the terminal"
+    )
+    staff_sub = staff_parser.add_subparsers(dest="staff_command", required=True)
+    staff_sub.add_parser("tickets", help="list open tickets, urgent first")
+    staff_ticket = staff_sub.add_parser("ticket", help="show one ticket with all details")
+    staff_ticket.add_argument("ticket_id")
+    staff_reply = staff_sub.add_parser("reply", help="reply to a ticket")
+    staff_reply.add_argument("ticket_id")
+    staff_reply.add_argument("text")
+    staff_status = staff_sub.add_parser("status", help="change a ticket's status")
+    staff_status.add_argument("ticket_id")
+    staff_status.add_argument("status")
+    staff_approve = staff_sub.add_parser("approve", help="approve a refund ticket")
+    staff_approve.add_argument("ticket_id")
+    staff_reject = staff_sub.add_parser("reject", help="reject a refund ticket")
+    staff_reject.add_argument("ticket_id")
+    staff_reject.add_argument("reason")
     triage_parser = subcommands.add_parser(
         "triage", help="triage one customer message into a fixed shape"
     )
@@ -256,6 +358,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "rebuild-index":
         return run_rebuild_index()
+
+    if args.command == "staff":
+        return run_staff(args)
 
     if args.command == "chat":
         try:
