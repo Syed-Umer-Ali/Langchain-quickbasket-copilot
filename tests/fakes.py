@@ -11,10 +11,22 @@ from __future__ import annotations
 from typing import Any, Callable, Sequence
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
+from qdrant_client import QdrantClient
+
+
+def fake_embeddings() -> DeterministicFakeEmbedding:
+    """Fake embeddings for tests: same text -> same numbers, no network (P4)."""
+    return DeterministicFakeEmbedding(size=64)
+
+
+def memory_qdrant() -> QdrantClient:
+    """In-memory Qdrant client for tests; gone after the test (P4)."""
+    return QdrantClient(":memory:")
 
 ScriptedReply = (
     str
