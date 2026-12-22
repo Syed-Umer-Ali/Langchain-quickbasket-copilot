@@ -1,0 +1,468 @@
+"""FastAPI backend for the QuickBasket customer assistant (A8-A12, G15, G16)."""
+
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from langchain_core.messages import HumanMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from pydantic import BaseModel
+
+from copilot.config import (
+    frontend_origin as settings_frontend_origin,
+    get_embeddings,
+    get_model,
+    get_vector_client,
+    max_messages_per_10_min,
+    min_score,
+    qdrant_collection,
+)
+from copilot.customer_agent import (
+    TICKET_REPLY_SUFFIX,
+    _normalize_customer_id,
+    _owns_order,
+    build_customer_agent,
+    chat_once,
+    check_login,
+    load_customers,
+)
+from copilot.knowledge import HelpSearch
+from copilot.logs import log_event
+from copilot.store import Store
+from copilot.tickets import TicketDesk, detect_handover
+
+LOGIN_WINDOW_SECONDS = 600
+MAX_WRONG_LOGINS = 5
+MESSAGE_WINDOW_SECONDS = 600
+WRONG_LOGIN_DETAIL = "Wrong customer ID or digits."
+ORDER_ID_IN_TEXT_RE = re.compile(r"(?<![A-Za-z0-9])#?\s*qb[\s-]*(\d{4})(?!\d)", re.IGNORECASE)
+
+
+class LoginRequest(BaseModel):
+    customer_id: str
+    last4: str
+
+
+class ChatRequest(BaseModel):
+    chat_id: str
+    message: str
+
+
+def _recent(times: list[float], now: float, window: int) -> list[float]:
+    return [stamp for stamp in times if now - stamp < window]
+
+
+def _bearer_token(authorization: str | None) -> str | None:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    token = authorization.split(" ", 1)[1].strip()
+    return token or None
+
+
+def _message_text(message: Any) -> str:
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+        return "".join(parts)
+    return str(content)
+
+
+def _tool_messages_after_last_human(messages: list[Any]) -> list[Any]:
+    start = 0
+    for index, message in enumerate(messages):
+        if isinstance(message, HumanMessage) or getattr(message, "type", None) == "human":
+            start = index + 1
+    return list(messages[start:])
+
+
+def _tool_failed(agent: Any, customer_id: str, chat_id: str) -> bool:
+    """Return True when this message's tool results show an error (A11)."""
+    try:
+        state = agent.get_state(
+            {"configurable": {"thread_id": f"{customer_id}:{chat_id}"}}
+        )
+        values = getattr(state, "values", {}) or {}
+        messages = values.get("messages", []) if isinstance(values, dict) else []
+    except Exception:  # noqa: BLE001 - inspection must never break the request
+        return False
+
+    for message in _tool_messages_after_last_human(messages):
+        if not (
+            isinstance(message, ToolMessage) or getattr(message, "type", None) == "tool"
+        ):
+            continue
+        if getattr(message, "status", None) == "error":
+            return True
+        content = _message_text(message).strip()
+        if content.startswith("{"):
+            try:
+                parsed = json.loads(content)
+            except (json.JSONDecodeError, ValueError):
+                continue
+            if isinstance(parsed, dict):
+                if parsed.get("error"):
+                    return True
+                if parsed.get("ok") is False:
+                    return True
+    return False
+
+
+def _mentioned_order_id(
+    customers: dict[str, dict[str, Any]], customer_id: str, message: str
+) -> str | None:
+    match = ORDER_ID_IN_TEXT_RE.search(message)
+    if match is None:
+        return None
+    candidate = f"QB-{match.group(1)}"
+    return _owns_order(customers, customer_id, candidate)
+
+
+def _ticket_line(ticket: dict[str, str]) -> str:
+    return (
+        f"\n\nTicket {ticket['ticket_id']} is {ticket['status']}. "
+        f"{TICKET_REPLY_SUFFIX}"
+    )
+
+
+def create_app(
+    model: Any = None,
+    store: Any = None,
+    desk: Any = None,
+    search: Any = None,
+    customers: dict[str, dict[str, Any]] | None = None,
+    log_path: str | Path = "logs/copilot.jsonl",
+    frontend_origin: str | None = None,
+    max_messages: int | None = None,
+) -> FastAPI:
+    """Create the customer assistant FastAPI app; None parts come from settings."""
+    log_path = str(log_path)
+    if customers is None:
+        customers = load_customers()
+    if model is None:
+        model = get_model()
+    if store is None:
+        store = Store()
+    if desk is None:
+        desk = TicketDesk(model=model, log_path=log_path)
+    if search is None:
+        search = HelpSearch(
+            get_vector_client(),
+            get_embeddings(),
+            collection=qdrant_collection(),
+            min_score=min_score(),
+        )
+    if frontend_origin is None:
+        frontend_origin = settings_frontend_origin()
+    if max_messages is None:
+        max_messages = max_messages_per_10_min()
+
+    app = FastAPI(title="QuickBasket Customer Assistant", version="0.1.0")
+    origins = [part.strip() for part in str(frontend_origin).split(",") if part.strip()]
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+
+    agent = build_customer_agent(
+        model,
+        store,
+        desk,
+        search,
+        customers,
+        checkpointer=InMemorySaver(),
+        log_path=log_path,
+    )
+
+    state = app.state
+    state.model = model
+    state.store = store
+    state.desk = desk
+    state.search = search
+    state.customers = customers
+    state.agent = agent
+    state.log_path = log_path
+    state.sessions = {}
+    state.login_failures = {}
+    state.message_times = {}
+    state.max_messages = int(max_messages)
+    state.frontend_origin = frontend_origin
+    state.lock = threading.Lock()
+
+    def current_customer(
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> str:
+        token = _bearer_token(authorization)
+        with request.app.state.lock:
+            customer_id = request.app.state.sessions.get(token) if token else None
+        if not customer_id:
+            raise HTTPException(status_code=401, detail="Not logged in.")
+        return str(customer_id)
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/api/login")
+    def login(body: LoginRequest, request: Request) -> dict[str, str]:
+        app_state = request.app.state
+        customers_map = app_state.customers
+        canonical = _normalize_customer_id(customers_map, body.customer_id)
+        key = canonical or str(body.customer_id or "").strip().upper() or "UNKNOWN"
+        now = time.monotonic()
+
+        with app_state.lock:
+            failures = _recent(
+                app_state.login_failures.get(key, []), now, LOGIN_WINDOW_SECONDS
+            )
+            app_state.login_failures[key] = failures
+            if len(failures) >= MAX_WRONG_LOGINS:
+                log_event(
+                    app_state.log_path,
+                    "rate_limited",
+                    level="WARNING",
+                    customer_id=key,
+                )
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many wrong login attempts. Try again in 10 minutes.",
+                )
+
+        ok = canonical is not None and check_login(
+            customers_map, body.customer_id, body.last4
+        )
+        if not ok:
+            with app_state.lock:
+                app_state.login_failures.setdefault(key, []).append(now)
+            log_event(
+                app_state.log_path,
+                "login",
+                level="WARNING",
+                customer_id=key,
+                ok=False,
+            )
+            raise HTTPException(status_code=401, detail=WRONG_LOGIN_DETAIL)
+
+        token = secrets.token_urlsafe(32)
+        with app_state.lock:
+            app_state.login_failures[key] = []
+            app_state.sessions[token] = canonical
+        log_event(
+            app_state.log_path,
+            "login",
+            level="INFO",
+            customer_id=canonical,
+            ok=True,
+        )
+        return {
+            "token": token,
+            "customer_id": canonical,
+            "name": str(customers_map[canonical].get("name", "")),
+        }
+
+    @app.post("/api/logout")
+    def logout(
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> dict[str, bool]:
+        token = _bearer_token(authorization)
+        with request.app.state.lock:
+            if not token or token not in request.app.state.sessions:
+                raise HTTPException(status_code=401, detail="Not logged in.")
+            request.app.state.sessions.pop(token, None)
+        return {"ok": True}
+
+    @app.post("/api/chat")
+    def chat(
+        body: ChatRequest,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        customer_id = current_customer(request, authorization)
+        app_state = request.app.state
+        chat_id = str(body.chat_id or "").strip()
+        if not chat_id:
+            raise HTTPException(status_code=400, detail="chat_id is required.")
+        message = body.message if isinstance(body.message, str) else str(body.message)
+        now = time.monotonic()
+
+        with app_state.lock:
+            stamps = _recent(
+                app_state.message_times.get(customer_id, []),
+                now,
+                MESSAGE_WINDOW_SECONDS,
+            )
+            if len(stamps) >= app_state.max_messages:
+                log_event(
+                    app_state.log_path,
+                    "rate_limited",
+                    level="WARNING",
+                    customer_id=customer_id,
+                )
+                raise HTTPException(
+                    status_code=429,
+                    detail="You have sent too many messages. Please wait a few minutes and try again.",
+                )
+            stamps.append(now)
+            app_state.message_times[customer_id] = stamps
+
+        desk = app_state.desk
+        log_path = app_state.log_path
+        handover_ticket: dict[str, str] | None = None
+        reason = detect_handover(message)
+        if reason:
+            summary = " ".join(message.split()).strip()[:200] or "Customer asked for help."
+            try:
+                created = desk.create(
+                    customer_id=customer_id,
+                    reason=reason,
+                    summary=summary,
+                    order_id=_mentioned_order_id(
+                        app_state.customers, customer_id, message
+                    ),
+                    chat_summary=message,
+                )
+            except Exception as exc:  # noqa: BLE001 - never crash the chat
+                log_event(
+                    log_path,
+                    "error",
+                    level="ERROR",
+                    customer_id=customer_id,
+                    where="handover",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                created = {"ok": False}
+            if isinstance(created, dict) and created.get("ok"):
+                ticket_id = str(created["ticket_id"])
+                stored = desk.get(ticket_id)
+                status = (
+                    str(stored["status"])
+                    if stored
+                    else str(created.get("status", "open"))
+                )
+                handover_ticket = {"ticket_id": ticket_id, "status": status}
+                log_event(
+                    log_path,
+                    "escalated",
+                    customer_id=customer_id,
+                    reason=reason,
+                    ticket_id=ticket_id,
+                )
+
+        try:
+            result = chat_once(app_state.agent, customer_id, chat_id, message)
+            reply = str(result.get("reply", ""))
+            sources = list(result.get("sources", []))
+            agent_ticket = result.get("ticket")
+        except Exception as exc:  # noqa: BLE001 - A11: apology + ticket, no crash
+            log_event(
+                log_path,
+                "error",
+                level="ERROR",
+                customer_id=customer_id,
+                where="chat",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+            reply = ""
+            sources = []
+            agent_ticket = None
+            try:
+                created = desk.create(
+                    customer_id=customer_id,
+                    reason="tool_error",
+                    summary="A tool failed while helping the customer.",
+                    chat_summary=message,
+                )
+                if isinstance(created, dict) and created.get("ok"):
+                    ticket_id = str(created["ticket_id"])
+                    stored = desk.get(ticket_id)
+                    agent_ticket = {
+                        "ticket_id": ticket_id,
+                        "status": str(stored["status"]) if stored else "open",
+                    }
+            except Exception:  # noqa: BLE001
+                pass
+            reply = (
+                "Sorry, something went wrong on our side. "
+                "I have asked our team to help you."
+            )
+
+        ticket: dict[str, str] | None = handover_ticket
+        if ticket is None and isinstance(agent_ticket, dict):
+            ticket = {
+                "ticket_id": str(agent_ticket.get("ticket_id", "")),
+                "status": str(agent_ticket.get("status", "open")),
+            }
+            if not ticket["ticket_id"]:
+                ticket = None
+
+        if ticket is None and _tool_failed(app_state.agent, customer_id, chat_id):
+            try:
+                created = desk.create(
+                    customer_id=customer_id,
+                    reason="tool_error",
+                    summary="A tool failed while helping the customer.",
+                    chat_summary=message,
+                )
+            except Exception:  # noqa: BLE001
+                created = {"ok": False}
+            if isinstance(created, dict) and created.get("ok"):
+                ticket_id = str(created["ticket_id"])
+                stored = desk.get(ticket_id)
+                ticket = {
+                    "ticket_id": ticket_id,
+                    "status": str(stored["status"]) if stored else "open",
+                }
+            if not reply:
+                reply = (
+                    "Sorry, something went wrong on our side. "
+                    "I have asked our team to help you."
+                )
+
+        if ticket is not None:
+            reply = reply.rstrip() + _ticket_line(ticket)
+
+        return {
+            "chat_id": chat_id,
+            "reply": reply,
+            "sources": sources,
+            "ticket": ticket,
+        }
+
+    @app.get("/api/tickets")
+    def my_tickets(
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> dict[str, Any]:
+        customer_id = current_customer(request, authorization)
+        try:
+            tickets = request.app.state.desk.for_customer(customer_id)
+        except Exception as exc:  # noqa: BLE001 - never crash
+            log_event(
+                request.app.state.log_path,
+                "error",
+                level="ERROR",
+                customer_id=customer_id,
+                where="tickets",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+            tickets = []
+        return {"tickets": tickets}
+
+    return app
