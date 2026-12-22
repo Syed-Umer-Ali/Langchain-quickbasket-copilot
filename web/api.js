@@ -1,31 +1,40 @@
-/* QuickBasket customer chat API client. No secrets; token lives in sessionStorage. */
+/* QuickBasket chat API client. No secrets; tokens live in sessionStorage. */
 
 export function createApi({
   baseUrl = "",
   fetchImpl = (...args) => fetch(...args),
   storage = window.sessionStorage,
-  tokenKey = "qb_token"
+  tokenKey = "qb_token",
+  staffTokenKey = "qb_staff_token"
 } = {}) {
   const root = String(baseUrl || "").replace(/\/+$/, "");
 
-  function getToken() {
+  function readToken(key) {
     try {
-      return storage.getItem(tokenKey) || "";
+      return storage.getItem(key) || "";
     } catch (error) {
       return "";
     }
   }
 
-  function setToken(token) {
+  function writeToken(key, token) {
     try {
       if (token) {
-        storage.setItem(tokenKey, token);
+        storage.setItem(key, token);
       } else {
-        storage.removeItem(tokenKey);
+        storage.removeItem(key);
       }
     } catch (error) {
       /* private mode or storage disabled: keep going without persistence */
     }
+  }
+
+  function getToken() {
+    return readToken(tokenKey);
+  }
+
+  function setToken(token) {
+    writeToken(tokenKey, token);
   }
 
   function clearToken() {
@@ -36,9 +45,25 @@ export function createApi({
     return Boolean(getToken());
   }
 
-  async function request(path, options = {}) {
+  function getStaffToken() {
+    return readToken(staffTokenKey);
+  }
+
+  function setStaffToken(token) {
+    writeToken(staffTokenKey, token);
+  }
+
+  function clearStaffToken() {
+    setStaffToken("");
+  }
+
+  function isStaffLoggedIn() {
+    return Boolean(getStaffToken());
+  }
+
+  async function request(path, options = {}, tokenOverride = null) {
     const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-    const token = getToken();
+    const token = tokenOverride !== null ? tokenOverride : getToken();
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }
@@ -105,6 +130,72 @@ export function createApi({
     return data && Array.isArray(data.tickets) ? data.tickets : [];
   }
 
+  async function staffLogin(username, password) {
+    const data = await request(
+      "/api/staff/login",
+      {
+        method: "POST",
+        body: JSON.stringify({ username, password })
+      },
+      ""
+    );
+    if (data && data.token) {
+      setStaffToken(data.token);
+    }
+    return data;
+  }
+
+  async function staffLogout() {
+    try {
+      if (getStaffToken()) {
+        await request("/api/staff/logout", { method: "POST" }, getStaffToken());
+      }
+    } catch (error) {
+      /* logging out locally always succeeds */
+    } finally {
+      clearStaffToken();
+    }
+    return { ok: true };
+  }
+
+  function staffRequest(path, options = {}) {
+    return request(path, options, getStaffToken());
+  }
+
+  async function getStaffTickets(scope = "all") {
+    const data = await staffRequest(`/api/staff/tickets?scope=${encodeURIComponent(scope)}`, {
+      method: "GET"
+    });
+    return data && Array.isArray(data.tickets) ? data.tickets : [];
+  }
+
+  async function staffTicket(ticketId) {
+    return staffRequest(`/api/staff/tickets/${encodeURIComponent(ticketId)}`, {
+      method: "GET"
+    });
+  }
+
+  async function staffReply(ticketId, text) {
+    return staffRequest(`/api/staff/tickets/${encodeURIComponent(ticketId)}/reply`, {
+      method: "POST",
+      body: JSON.stringify({ text })
+    });
+  }
+
+  async function staffStage(ticketId, status) {
+    return staffRequest(`/api/staff/tickets/${encodeURIComponent(ticketId)}/stage`, {
+      method: "POST",
+      body: JSON.stringify({ status })
+    });
+  }
+
+  async function staffRefund(ticketId, action, reason = "") {
+    return staffRequest(`/api/staff/tickets/${encodeURIComponent(ticketId)}/refund`, {
+      method: "POST",
+      body: JSON.stringify({ action, reason })
+    });
+  }
+
   return {
     getToken,
     setToken,
@@ -113,6 +204,17 @@ export function createApi({
     login,
     logout,
     sendChat,
-    getTickets
+    getTickets,
+    getStaffToken,
+    setStaffToken,
+    clearStaffToken,
+    isStaffLoggedIn,
+    staffLogin,
+    staffLogout,
+    getStaffTickets,
+    staffTicket,
+    staffReply,
+    staffStage,
+    staffRefund
   };
 }

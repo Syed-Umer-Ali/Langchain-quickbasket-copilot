@@ -28,6 +28,8 @@ from copilot.config import (
     max_messages_per_10_min,
     min_score,
     qdrant_collection,
+    staff_password as settings_staff_password,
+    staff_username as settings_staff_username,
 )
 from copilot.customer_agent import (
     TICKET_REPLY_SUFFIX,
@@ -41,7 +43,12 @@ from copilot.customer_agent import (
 from copilot.knowledge import HelpSearch
 from copilot.logs import log_event
 from copilot.store import Store
-from copilot.tickets import TicketDesk, detect_handover
+from copilot.tickets import (
+    TicketDesk,
+    approve_refund_ticket,
+    detect_handover,
+    reject_refund_ticket,
+)
 
 LOGIN_WINDOW_SECONDS = 600
 MAX_WRONG_LOGINS = 5
@@ -58,6 +65,24 @@ class LoginRequest(BaseModel):
 class ChatRequest(BaseModel):
     chat_id: str
     message: str
+
+
+class StaffLoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class StaffReplyRequest(BaseModel):
+    text: str
+
+
+class StaffStageRequest(BaseModel):
+    status: str
+
+
+class StaffRefundRequest(BaseModel):
+    action: str
+    reason: str = ""
 
 
 def _recent(times: list[float], now: float, window: int) -> list[float]:
@@ -211,6 +236,8 @@ def create_app(
     state.log_path = log_path
     state.sessions = {}
     state.login_failures = {}
+    state.staff_sessions = {}
+    state.staff_login_failures = {}
     state.message_times = {}
     state.max_messages = int(max_messages)
     state.frontend_origin = frontend_origin
@@ -225,6 +252,18 @@ def create_app(
         if not customer_id:
             raise HTTPException(status_code=401, detail="Not logged in.")
         return str(customer_id)
+
+    def current_staff(
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> str:
+        token = _bearer_token(authorization)
+        with request.app.state.lock:
+            username = (
+                request.app.state.staff_sessions.get(token) if token else None
+            )
+        if not username:
+            raise HTTPException(status_code=401, detail="Staff login required.")
+        return str(username)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -473,6 +512,158 @@ def create_app(
             )
             tickets = []
         return {"tickets": tickets}
+
+    @app.post("/api/staff/login")
+    def staff_login(
+        body: StaffLoginRequest, request: Request
+    ) -> dict[str, str]:
+        app_state = request.app.state
+        now = time.monotonic()
+        with app_state.lock:
+            failures = _recent(
+                app_state.staff_login_failures.get("staff", []),
+                now,
+                LOGIN_WINDOW_SECONDS,
+            )
+            app_state.staff_login_failures["staff"] = failures
+            if len(failures) >= MAX_WRONG_LOGINS:
+                log_event(
+                    app_state.log_path,
+                    "rate_limited",
+                    level="WARNING",
+                    customer_id="STAFF",
+                )
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many wrong login attempts. Try again in 10 minutes.",
+                )
+
+        username = str(body.username or "").strip()
+        password = str(body.password or "")
+        if (
+            username != settings_staff_username()
+            or password != settings_staff_password()
+        ):
+            with app_state.lock:
+                app_state.staff_login_failures.setdefault("staff", []).append(now)
+            log_event(
+                app_state.log_path,
+                "staff_login",
+                level="WARNING",
+                customer_id="STAFF",
+                ok=False,
+            )
+            raise HTTPException(status_code=401, detail="Wrong staff username or password.")
+
+        token = secrets.token_urlsafe(32)
+        with app_state.lock:
+            app_state.staff_login_failures["staff"] = []
+            app_state.staff_sessions[token] = username
+        log_event(
+            app_state.log_path,
+            "staff_login",
+            level="INFO",
+            customer_id="STAFF",
+            ok=True,
+        )
+        return {"token": token, "username": username, "role": "staff"}
+
+    @app.post("/api/staff/logout")
+    def staff_logout(
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> dict[str, bool]:
+        token = _bearer_token(authorization)
+        with request.app.state.lock:
+            if not token or token not in request.app.state.staff_sessions:
+                raise HTTPException(status_code=401, detail="Staff login required.")
+            request.app.state.staff_sessions.pop(token, None)
+        return {"ok": True}
+
+    @app.get("/api/staff/tickets")
+    def staff_tickets(
+        request: Request,
+        scope: str = "open",
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        current_staff(request, authorization)
+        desk = request.app.state.desk
+        try:
+            tickets = desk.all_tickets() if scope == "all" else desk.open_tickets()
+        except Exception as exc:  # noqa: BLE001
+            log_event(
+                request.app.state.log_path,
+                "error",
+                level="ERROR",
+                customer_id="STAFF",
+                where="staff_tickets",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+            tickets = []
+        return {"tickets": tickets}
+
+    @app.get("/api/staff/tickets/{ticket_id}")
+    def staff_ticket(
+        ticket_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        current_staff(request, authorization)
+        ticket = request.app.state.desk.get(ticket_id)
+        if ticket is None:
+            raise HTTPException(status_code=404, detail="Ticket not found.")
+        return {"ticket": ticket}
+
+    @app.post("/api/staff/tickets/{ticket_id}/reply")
+    def staff_reply(
+        ticket_id: str,
+        body: StaffReplyRequest,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        current_staff(request, authorization)
+        text = str(body.text or "").strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="Reply text is required.")
+        result = request.app.state.desk.reply(ticket_id, text)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=str(result.get("error")))
+        return {"ok": True, "ticket": request.app.state.desk.get(ticket_id)}
+
+    @app.post("/api/staff/tickets/{ticket_id}/stage")
+    def staff_stage(
+        ticket_id: str,
+        body: StaffStageRequest,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        current_staff(request, authorization)
+        result = request.app.state.desk.set_status(ticket_id, body.status)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=str(result.get("error")))
+        return {"ok": True, "ticket": request.app.state.desk.get(ticket_id)}
+
+    @app.post("/api/staff/tickets/{ticket_id}/refund")
+    def staff_refund(
+        ticket_id: str,
+        body: StaffRefundRequest,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        current_staff(request, authorization)
+        action = str(body.action or "").strip().lower()
+        if action == "approve":
+            result = approve_refund_ticket(
+                request.app.state.desk, request.app.state.store, ticket_id
+            )
+        elif action == "reject":
+            result = reject_refund_ticket(
+                request.app.state.desk, ticket_id, body.reason
+            )
+        else:
+            raise HTTPException(status_code=400, detail="Action must be approve or reject.")
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=str(result.get("error")))
+        return {**result, "ticket": request.app.state.desk.get(ticket_id)}
 
     web_dir = Path(__file__).resolve().parent.parent / "web"
     if web_dir.is_dir():

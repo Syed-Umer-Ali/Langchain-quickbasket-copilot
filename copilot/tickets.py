@@ -393,6 +393,20 @@ class TicketDesk:
         )
         return tickets
 
+    def all_tickets(self) -> list[dict[str, Any]]:
+        """Return every ticket, urgent first, then oldest first (staff panel)."""
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM tickets").fetchall()
+        tickets = [self._row_to_dict(row) for row in rows]
+        tickets = [ticket for ticket in tickets if ticket is not None]
+        tickets.sort(
+            key=lambda ticket: (
+                -_PRIORITY_RANK.get(str(ticket["priority"]), 1),
+                str(ticket["ticket_id"]),
+            )
+        )
+        return tickets
+
     def set_status(self, ticket_id: str, status: str) -> dict[str, Any]:
         """Change status only along the T3 allowed moves."""
         with self._lock:

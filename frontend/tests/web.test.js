@@ -128,6 +128,53 @@ test("test_W7_logout_clears_token_even_when_request_fails", async () => {
   assert.equal(api.isLoggedIn(), false);
 });
 
+test("test_staff_login_and_staff_calls_use_staff_token", async () => {
+  const storage = memoryStorage();
+  const calls = [];
+  const api = createApi({
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      if (url.endsWith("/api/staff/login")) {
+        return jsonResponse({ token: "stafftok", username: "admin", role: "staff" });
+      }
+      if (url.includes("/refund")) {
+        return jsonResponse({ ok: true, ticket: { ticket_id: "T-0001", status: "resolved" } });
+      }
+      return jsonResponse({ tickets: [{ ticket_id: "T-0001", status: "open" }] });
+    }
+  });
+
+  const data = await api.staffLogin("admin", "admin123");
+  assert.equal(data.role, "staff");
+  assert.equal(api.isStaffLoggedIn(), true);
+  assert.equal(api.getStaffToken(), "stafftok");
+  assert.equal(calls[0].options.headers.Authorization, undefined);
+
+  const tickets = await api.getStaffTickets("all");
+  assert.equal(tickets.length, 1);
+  assert.equal(calls[1].url, "/api/staff/tickets?scope=all");
+  assert.equal(calls[1].options.headers.Authorization, "Bearer stafftok");
+
+  await api.staffRefund("T-0001", "approve");
+  assert.equal(calls[2].options.headers.Authorization, "Bearer stafftok");
+  assert.deepEqual(JSON.parse(calls[2].options.body), { action: "approve", reason: "" });
+
+  await api.staffLogout();
+  assert.equal(api.isStaffLoggedIn(), false);
+});
+
+test("test_staff_token_is_separate_from_customer_token", async () => {
+  const storage = memoryStorage();
+  storage.setItem("qb_token", "custtok");
+  const api = createApi({ storage, fetchImpl: async () => jsonResponse({ ok: true }) });
+  assert.equal(api.isLoggedIn(), true);
+  assert.equal(api.isStaffLoggedIn(), false);
+  api.setStaffToken("stafftok");
+  assert.equal(api.getToken(), "custtok");
+  assert.equal(api.getStaffToken(), "stafftok");
+});
+
 test("test_network_error_is_friendly", async () => {
   const api = createApi({
     storage: memoryStorage(),
