@@ -9,5 +9,5 @@
 - [x] 3 (K6, K7, K8): write `HelpSearch.search` with top 3, cutoff and error handling | Files: `copilot/knowledge.py` | Done when: exact chunk text is found with score near 1, unrelated text gives `found: False`, and a failing client returns a clear `error`.
 - [x] 4 (K5): add the `rebuild-index` CLI subcommand | Files: `copilot/cli.py` | Done when: `uv run python -m copilot.cli rebuild-index` prints pages and chunks and running it twice gives the same numbers.
 - [ ] 5 (manual): try the three questions from the brief against real embeddings and Qdrant (delivery fee, milk refund in Roman Urdu, Lahore not found) | Files: none | Done when: results match the brief (needs `GOOGLE_API_KEY` in `.env`).
-- [ ] 6 (tests): write `tests/test_knowledge.py` with K1-K8 tests (at the end, with the full test suite) | Files: `tests/test_knowledge.py` | Done when: `uv run pytest` is green offline.
-- [ ] Last: run `uv run pytest`, set the spec status to Done | Done when: all tests are green
+- [x] 6 (tests): write `tests/test_knowledge.py` with K1-K8 tests (at the end, with the full test suite) | Files: `tests/test_knowledge.py` | Done when: `uv run pytest` is green offline.
+- [x] Last: run `uv run pytest`, set the spec status to Done | Done when: all tests are green

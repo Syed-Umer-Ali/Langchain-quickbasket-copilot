@@ -9,5 +9,5 @@
 - [x] 3 (W1-W7): write the UI logic: login, send with typing state, replies, sources, ticket badge, my tickets, talk to a person, new chat, logout | Files: `web/app.js` | Done when: all flows work against `create_app` with fakes and network errors show a friendly message.
 - [x] 4 (W8): serve `web/` from FastAPI after the API routes | Files: `copilot/api.py` | Done when: `GET /` returns the page and `/api/*` still works.
 - [ ] 5 (manual): start the backend and try login, chat, sources, ticket, my tickets, talk to a person, new chat, logout in the browser at desktop and phone width | Files: none | Done when: every flow matches W1-W8 (needs real keys for real answers).
-- [ ] 6 (tests): write `tests/test_web.py` and `frontend/tests/web.test.js` (at the end, with the full test suite) | Files: `tests/test_web.py`, `frontend/tests/web.test.js` | Done when: `uv run pytest` and `cd frontend && node --test` are green offline.
-- [ ] Last: run `uv run pytest` and `cd frontend && node --test`, set the spec status to Done | Done when: all tests are green
+- [x] 6 (tests): write `tests/test_web.py` and `frontend/tests/web.test.js` (at the end, with the full test suite) | Files: `tests/test_web.py`, `frontend/tests/web.test.js` | Done when: `uv run pytest` and `cd frontend && node --test` are green offline.
+- [x] Last: run `uv run pytest` and `cd frontend && node --test`, set the spec status to Done | Done when: all tests are green
