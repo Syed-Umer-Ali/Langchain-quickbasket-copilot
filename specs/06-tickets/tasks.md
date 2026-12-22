@@ -11,5 +11,5 @@
 - [x] 5 (T11): add the `staff` CLI commands | Files: `copilot/cli.py` | Done when: `staff tickets`, `ticket`, `reply`, `status`, `approve`, `reject` run against `DB_PATH` and print clear results.
 - [x] 6 (X3, T12): wire `create_app` defaults to the SQLite store and desk | Files: `copilot/api.py` | Done when: the backend uses `DB_PATH` and logs through the desk.
 - [ ] 7 (manual): try C-101 milk Rs 520 auto-paid, C-103 kettle Rs 6,500 ticket, approve, duplicate "real person", shock ticket, and restart persistence | Files: none | Done when: all six behave as in the brief (needs real keys).
-- [ ] 8 (tests): write `tests/test_tickets.py` (at the end, with the full test suite) | Files: `tests/test_tickets.py` | Done when: `uv run pytest` is green offline.
-- [ ] Last: run `uv run pytest`, set the spec status to Done | Done when: all tests are green
+- [x] 8 (tests): write `tests/test_tickets.py` (at the end, with the full test suite) | Files: `tests/test_tickets.py` | Done when: `uv run pytest` is green offline.
+- [x] Last: run `uv run pytest`, set the spec status to Done | Done when: all tests are green
