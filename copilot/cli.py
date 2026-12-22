@@ -206,6 +206,25 @@ def run_triage(
     return 0
 
 
+def run_rebuild_index(print_fn: PrintFn | None = None) -> int:
+    """Rebuild the help center index and print the pages and chunks counts (K5)."""
+    write = print if print_fn is None else print_fn
+    from copilot.config import get_embeddings, get_vector_client, qdrant_collection
+    from copilot.knowledge import build_index
+
+    client = get_vector_client()
+    try:
+        counts = build_index(client, get_embeddings(), collection=qdrant_collection())
+    except Exception as exc:  # noqa: BLE001 - short clear message, not a traceback
+        write(f"Index rebuild failed: {type(exc).__name__}: {exc}")
+        return 1
+    finally:
+        client.close()
+    write(f"pages: {counts['pages']}")
+    write(f"chunks: {counts['chunks']}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point for `python -m copilot.cli`."""
     parser = argparse.ArgumentParser(
@@ -215,6 +234,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     subcommands = parser.add_subparsers(dest="command", required=True)
 
     subcommands.add_parser("chat", help="chat with the support copilot in the terminal")
+    subcommands.add_parser(
+        "rebuild-index", help="rebuild the help center knowledge base index"
+    )
     triage_parser = subcommands.add_parser(
         "triage", help="triage one customer message into a fixed shape"
     )
@@ -231,6 +253,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
+
+    if args.command == "rebuild-index":
+        return run_rebuild_index()
 
     if args.command == "chat":
         try:
