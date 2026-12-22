@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
 from copilot.config import (
+    db_path as settings_db_path,
     frontend_origin as settings_frontend_origin,
     get_embeddings,
     get_model,
@@ -156,9 +157,11 @@ def create_app(
     if model is None:
         model = get_model()
     if store is None:
-        store = Store()
+        store = Store(db_path=settings_db_path())
     if desk is None:
-        desk = TicketDesk(model=model, log_path=log_path)
+        desk = TicketDesk(
+            db_path=settings_db_path(), model=model, log_path=log_path
+        )
     if search is None:
         search = HelpSearch(
             get_vector_client(),

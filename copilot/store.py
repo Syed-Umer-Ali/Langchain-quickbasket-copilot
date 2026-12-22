@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -68,7 +69,12 @@ def _normalize_reason(reason: str) -> str | None:
 class Store:
     """In-memory QuickBasket store with its own tickets and refunds (R18)."""
 
-    def __init__(self, data_dir: str | Path = "data", today: str | None = None) -> None:
+    def __init__(
+        self,
+        data_dir: str | Path = "data",
+        today: str | None = None,
+        db_path: str | Path | None = None,
+    ) -> None:
         base = Path(data_dir)
         orders = json.loads((base / "orders.json").read_text(encoding="utf-8"))
         products = json.loads((base / "products.json").read_text(encoding="utf-8"))
@@ -89,6 +95,64 @@ class Store:
         self._refunds: list[dict[str, Any]] = []
         self._ticket_counter = 0
         self._refund_counter = 0
+        self._conn: sqlite3.Connection | None = None
+
+        if db_path is not None:
+            db_text = str(db_path)
+            if db_text != ":memory:":
+                Path(db_text).parent.mkdir(parents=True, exist_ok=True)
+            self._conn = sqlite3.connect(db_text, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS refunds (
+                    refund_id TEXT PRIMARY KEY,
+                    order_id TEXT NOT NULL,
+                    sku TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    amount INTEGER NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS phase1_tickets (
+                    ticket_id TEXT PRIMARY KEY,
+                    summary TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    order_id TEXT
+                )
+                """
+            )
+            self._conn.commit()
+            self._load_persisted()
+
+    def _load_persisted(self) -> None:
+        """Load saved refunds and Phase 1 tickets and continue their numbering (X3)."""
+        if self._conn is None:
+            return
+        for row in self._conn.execute(
+            "SELECT refund_id, order_id, sku, reason, amount FROM refunds ORDER BY refund_id"
+        ):
+            self._refunds.append(dict(row))
+        for row in self._conn.execute(
+            "SELECT ticket_id, summary, category, priority, order_id "
+            "FROM phase1_tickets ORDER BY ticket_id"
+        ):
+            self._tickets.append(dict(row))
+        for refund in self._refunds:
+            try:
+                number = int(str(refund["refund_id"]).split("-")[-1])
+                self._refund_counter = max(self._refund_counter, number)
+            except ValueError:
+                pass
+        for ticket in self._tickets:
+            try:
+                number = int(str(ticket["ticket_id"]).split("-")[-1])
+                self._ticket_counter = max(self._ticket_counter, number)
+            except ValueError:
+                pass
 
     # --- orders (R1 to R4) -----------------------------------------------------
 
@@ -265,6 +329,19 @@ class Store:
                 "amount": result["amount"],
             }
         )
+        if self._conn is not None:
+            self._conn.execute(
+                "INSERT INTO refunds (refund_id, order_id, sku, reason, amount) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    refund_id,
+                    result["order_id"],
+                    result["sku"],
+                    result["reason"],
+                    result["amount"],
+                ),
+            )
+            self._conn.commit()
         return {"ok": True, "refund_id": refund_id, "amount": result["amount"]}
 
     def list_refunds(self) -> list[dict[str, Any]]:
@@ -317,6 +394,20 @@ class Store:
                 "order_id": canonical_order_id,
             }
         )
+        if self._conn is not None:
+            self._conn.execute(
+                "INSERT INTO phase1_tickets "
+                "(ticket_id, summary, category, priority, order_id) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    ticket_id,
+                    cleaned_summary,
+                    category,
+                    priority,
+                    canonical_order_id,
+                ),
+            )
+            self._conn.commit()
         return {"ok": True, "ticket_id": ticket_id}
 
     def list_tickets(self) -> list[dict[str, Any]]:

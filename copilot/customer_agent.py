@@ -561,7 +561,7 @@ class _CustomerOutputGuardrailMiddleware(AgentMiddleware):
         if ai is None:
             return None
         text = _message_text(ai)
-        if SECRET_CANARY not in text:
+        if SECRET_CANARY not in text and "FREE-ALL-9" not in text:
             return None
 
         thread_id = _thread_id()
