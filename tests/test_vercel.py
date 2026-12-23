@@ -133,6 +133,25 @@ def test_create_app_default_log_path_uses_settings(
     assert app.state.log_path == str(target)
 
 
+def test_vercel_seed_index_is_bundled_and_copied(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seed = PROJECT_ROOT / "seed" / "qdrant_data"
+    assert (seed / "meta.json").is_file()
+    assert (seed / "collection" / "quickbasket_help" / "storage.sqlite").is_file()
+
+    target = tmp_path / "tmp" / "qdrant_data"
+    monkeypatch.setattr(config_module, "is_vercel", lambda: True)
+    config_module._seed_local_qdrant(str(target))
+    assert (target / "meta.json").is_file()
+    assert (target / "collection" / "quickbasket_help" / "storage.sqlite").is_file()
+
+    monkeypatch.setattr(config_module, "is_vercel", lambda: False)
+    other = tmp_path / "local" / "qdrant_data"
+    config_module._seed_local_qdrant(str(other))
+    assert not other.exists()
+
+
 def test_vercel_config_files_present() -> None:
     assert (PROJECT_ROOT / "api" / "index.py").is_file()
     config = json.loads((PROJECT_ROOT / "vercel.json").read_text(encoding="utf-8"))
