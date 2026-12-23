@@ -7,6 +7,7 @@ No other copilot module creates a model; they all receive the model as a paramet
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ DEFAULT_LOG_PATH = "logs/copilot.jsonl"
 DEFAULT_STAFF_USERNAME = "admin"
 DEFAULT_STAFF_PASSWORD = "admin123"
 VERCEL_TMP = "/tmp"
+SEED_QDRANT_DIR = Path(__file__).resolve().parent.parent / "seed" / "qdrant_data"
 
 PROVIDER_KEY_NAMES: dict[str, str] = {
     "groq": "GROQ_API_KEY",
@@ -208,10 +210,24 @@ def get_embeddings() -> Any:
     )
 
 
+def _seed_local_qdrant(target: str) -> None:
+    """Copy the bundled help index into the writable folder on first Vercel use."""
+    if not is_vercel():
+        return
+    destination = Path(target)
+    if (destination / "meta.json").exists():
+        return
+    if not (SEED_QDRANT_DIR / "meta.json").exists():
+        return
+    destination.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(SEED_QDRANT_DIR, destination, dirs_exist_ok=True)
+
+
 def get_vector_client() -> Any:
     """Create the Qdrant client from the settings (K4).
 
     With QDRANT_URL the cloud cluster is used; without it, the local folder.
+    On Vercel the bundled index is copied to /tmp first because the repo is read-only.
     """
     _load_settings()
     from qdrant_client import QdrantClient
@@ -219,7 +235,9 @@ def get_vector_client() -> Any:
     url = _setting("QDRANT_URL")
     if url:
         return QdrantClient(url=url, api_key=_setting("QDRANT_API_KEY") or None)
-    return QdrantClient(path=qdrant_path())
+    path = qdrant_path()
+    _seed_local_qdrant(path)
+    return QdrantClient(path=path)
 
 
 def check_rag() -> int:
