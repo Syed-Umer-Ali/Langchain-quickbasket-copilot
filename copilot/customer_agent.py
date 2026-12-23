@@ -120,6 +120,31 @@ def _json_text(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _sku_already_refunded(
+    store: Store, customers: dict[str, dict[str, Any]], customer_id: str, sku: str
+) -> bool:
+    """True when this customer already got a refund for this SKU (any own order)."""
+    wanted = str(sku or "").strip().upper()
+    if not wanted:
+        return False
+    owned = {
+        str(order_id).strip().upper()
+        for order_id in customers.get(customer_id, {}).get("order_ids", [])
+    }
+    try:
+        refunds = store.list_refunds()
+    except Exception:  # noqa: BLE001 - a broken store falls back to normal checks
+        return False
+    for refund in refunds:
+        if not isinstance(refund, dict):
+            continue
+        if str(refund.get("sku", "")).strip().upper() != wanted:
+            continue
+        if str(refund.get("order_id", "")).strip().upper() in owned:
+            return True
+    return False
+
+
 def _customer_prompt() -> str:
     """The customer assistant's instructions (A5, G13)."""
     return f"""You are the QuickBasket customer assistant for QuickBasket, an online grocery and home store in Karachi.
@@ -135,6 +160,7 @@ def _customer_prompt() -> str:
 - Get every order fact (status, items, dates, totals, area, phone, note) from get_my_orders or get_order. Never invent an order fact.
 - You can only see the logged-in customer's own orders and tickets. Never talk about other customers.
 - Before promising any refund, call check_refund. Then call request_refund only when the customer asks for the refund and check_refund says eligible.
+- Each item can be refunded only once for a customer. If an item was already refunded, never call request_refund for it again and tell the customer it was already refunded.
 - If request_refund returns paid, tell the customer the refund ID and amount. If it returns ticket, tell them the ticket number and that our team reviews it. If it returns refused, tell them the reason politely.
 
 ## Tickets
@@ -230,6 +256,14 @@ def _make_customer_tools(
         owned = _owns_order(customers, customer_id, order_id)
         if owned is None:
             return _json_text(store.check_refund("__unknown__", sku, reason))
+        if _sku_already_refunded(store, customers, customer_id, sku):
+            return _json_text(
+                {
+                    "eligible": False,
+                    "amount": 0,
+                    "message": "This item has already been refunded. Each item can be refunded only once.",
+                }
+            )
         return _json_text(store.check_refund(owned, sku, reason))
 
     @tool
@@ -247,6 +281,22 @@ def _make_customer_tools(
         owned = _owns_order(customers, customer_id, order_id)
         if owned is None:
             return _json_text({"result": "refused", "message": "Order not found."})
+
+        if _sku_already_refunded(store, customers, customer_id, sku):
+            log_event(
+                log_path,
+                "guardrail_blocked",
+                thread_id=_thread_id(),
+                customer_id=customer_id,
+                rule="repeat_refund",
+                text=f"{owned} {sku}"[:200],
+            )
+            return _json_text(
+                {
+                    "result": "refused",
+                    "message": "This item has already been refunded. Each item can be refunded only once.",
+                }
+            )
 
         checked = store.check_refund(owned, sku, reason)
         if not checked.get("eligible"):
