@@ -7,16 +7,14 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="page-glow" aria-hidden="true"></div>
+  <div class="bg-ornament" aria-hidden="true"></div>
   <main class="app">
-    <section id="login-view" class="login-shell">
-      <header class="brand-hero">
-        <div class="brand-mark" aria-hidden="true">QB</div>
-        <div>
-          <p class="eyebrow">QuickBasket Karachi</p>
-          <h1>Customer Assistant</h1>
-          <p class="muted">Orders, refunds and store help — fast, private and always on.</p>
-        </div>
+    <section id="login-view" class="login-view">
+      <header class="login-hero">
+        <div class="crest" aria-hidden="true"><span>QB</span></div>
+        <p class="kicker">QuickBasket Karachi · Private Concierge</p>
+        <h1>QuickBasket Customer Assistant</h1>
+        <p class="lead">Orders, refunds and store help — fast, private and always on.</p>
       </header>
 
       <div class="login-grid">
@@ -56,54 +54,89 @@
           </form>
         </section>
       </div>
+
+      <p class="privacy-note">
+        <span class="lock-dot" aria-hidden="true"></span>
+        Your session is private. Never share your password or last 4 digits with anyone.
+      </p>
     </section>
 
-    <section id="chat-view" class="card chat" hidden>
-      <header class="chat-header">
-        <div class="who">
-          <span class="avatar customer-avatar" aria-hidden="true">QB</span>
-          <div class="who-text">
-            <strong>QuickBasket Assistant</strong>
-            <span id="customer-name" class="muted"></span>
+    <section id="chat-view" class="chat-shell" hidden>
+      <aside class="side-panel">
+        <div class="side-brand">
+          <div class="crest small" aria-hidden="true"><span>QB</span></div>
+          <div>
+            <strong>QuickBasket</strong>
+            <span>Customer Concierge</span>
           </div>
-          <span class="online-dot" title="Online"></span>
         </div>
-        <nav class="actions" aria-label="Chat actions">
-          <button id="new-chat-button" type="button">New chat</button>
-          <button id="my-tickets-button" type="button">My tickets</button>
-          <button id="person-button" type="button" class="accent">Talk to a person</button>
-          <button id="logout-button" type="button" class="ghost">Log out</button>
+
+        <div class="profile-card">
+          <span class="avatar customer-avatar" aria-hidden="true">C</span>
+          <div class="who-text">
+            <span class="profile-label">Signed in as</span>
+            <strong id="customer-name"></strong>
+            <span class="verified-line"><span class="online-dot"></span> Verified session</span>
+          </div>
+        </div>
+
+        <nav class="side-actions" aria-label="Chat actions">
+          <button id="new-chat-button" type="button" class="side-btn primary">New chat</button>
+          <button id="my-tickets-button" type="button" class="side-btn">My tickets</button>
+          <button id="person-button" type="button" class="side-btn accent">Talk to a person</button>
+          <button id="logout-button" type="button" class="side-btn ghost">Log out</button>
         </nav>
-      </header>
 
-      <div id="messages" class="messages" aria-live="polite"></div>
-
-      <div class="suggestions" id="suggestions" aria-label="Sample questions">
-        <button type="button" class="chip" data-question="How much is the delivery fee?">Delivery fee</button>
-        <button type="button" class="chip" data-question="What is the refund policy for milk and fresh items?">Refund policy</button>
-        <button type="button" class="chip" data-question="Where is my order QB-1001?">Track my order</button>
-        <button type="button" class="chip" data-question="Do you have a shop in Lahore?">Shop in Lahore?</button>
-      </div>
-
-      <form id="chat-form" class="composer">
-        <input id="message-input" autocomplete="off" placeholder="Type your message..." aria-label="Message">
-        <button id="send-button" type="submit">Send</button>
-      </form>
-
-      <section id="tickets-panel" class="tickets" hidden aria-label="My tickets">
-        <div class="tickets-head">
-          <h2>My tickets</h2>
-          <button id="close-tickets-button" type="button">Close</button>
+        <div class="side-note">
+          <h3>How can I help?</h3>
+          <p>Ask about delivery, refunds, products or your orders. Policy answers show their source. For anything I cannot solve, I will create a ticket for the staff.</p>
         </div>
-        <ul id="tickets-list" class="tickets-list"></ul>
-        <p id="tickets-empty" class="muted" hidden>No tickets yet.</p>
-      </section>
+      </aside>
+
+      <div class="chat-main">
+        <header class="chat-topbar">
+          <div class="who">
+            <span class="avatar customer-avatar" aria-hidden="true">QB</span>
+            <div class="who-text">
+              <strong>QuickBasket Assistant</strong>
+              <span class="muted">Online · replies in seconds</span>
+            </div>
+          </div>
+          <span class="online-pill"><span class="online-dot"></span> Online</span>
+        </header>
+
+        <div id="messages" class="messages" aria-live="polite"></div>
+
+        <div class="suggestions-wrap">
+          <span class="suggestions-label">Suggested</span>
+          <div class="suggestions" id="suggestions" aria-label="Sample questions">
+            <button type="button" class="chip" data-question="How much is the delivery fee?">Delivery fee</button>
+            <button type="button" class="chip" data-question="What is the refund policy for milk and fresh items?">Refund policy</button>
+            <button type="button" class="chip" data-question="Where is my order QB-1001?">Track my order</button>
+            <button type="button" class="chip" data-question="Do you have a shop in Lahore?">Shop in Lahore?</button>
+          </div>
+        </div>
+
+        <form id="chat-form" class="composer">
+          <input id="message-input" autocomplete="off" placeholder="Type your message..." aria-label="Message">
+          <button id="send-button" type="submit">Send</button>
+        </form>
+
+        <section id="tickets-panel" class="tickets" hidden aria-label="My tickets">
+          <div class="tickets-head">
+            <h2>My tickets</h2>
+            <button id="close-tickets-button" type="button">Close</button>
+          </div>
+          <ul id="tickets-list" class="tickets-list"></ul>
+          <p id="tickets-empty" class="muted" hidden>No tickets yet.</p>
+        </section>
+      </div>
     </section>
 
-    <section id="staff-view" class="card staff-desk" hidden>
-      <header class="chat-header">
+    <section id="staff-view" class="staff-shell" hidden>
+      <header class="staff-topbar">
         <div class="who">
-          <span class="avatar staff-avatar" aria-hidden="true">S</span>
+          <div class="crest small" aria-hidden="true"><span>QB</span></div>
           <div class="who-text">
             <strong>Staff Ticket Desk</strong>
             <span id="staff-name" class="muted"></span>
