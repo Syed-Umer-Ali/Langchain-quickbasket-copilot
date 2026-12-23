@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from copilot.api import create_app
 from copilot.customer_agent import load_customers
 from copilot.knowledge import HelpSearch
+from copilot.logs import read_logs
 from copilot.store import Store
 from copilot.tickets import TicketDesk
 from tests.fakes import FakeChatModel, fake_embeddings, memory_qdrant
@@ -141,6 +142,45 @@ def test_chat_history_survives_logout_relogin_and_restart(tmp_path: Path) -> Non
         "follow up",
         "Third reply",
     ]
+
+
+def test_repeat_refund_for_same_item_is_blocked_by_guardrail(tmp_path: Path) -> None:
+    refund_call = {
+        "name": "request_refund",
+        "args": {"order_id": "QB-1001", "sku": "F-102", "reason": "damaged"},
+    }
+    app, _ = make_app(
+        tmp_path,
+        [refund_call, "Paid.", refund_call, "Already refunded."],
+        desk_path=tmp_path / "qb.db",
+    )
+    client = TestClient(app)
+    headers = customer_headers(client)
+    first = client.post(
+        "/api/chat",
+        headers=headers,
+        json={"chat_id": "chat-1", "message": "Refund damaged milk"},
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["reply"] == "Paid."
+
+    second = client.post(
+        "/api/chat",
+        headers=headers,
+        json={"chat_id": "chat-2", "message": "Refund the same milk again"},
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["reply"] == "Already refunded."
+    assert len(app.state.store.list_refunds()) == 1
+    events = read_logs(tmp_path / "logs" / "copilot.jsonl")
+    blocked = [
+        row
+        for row in events
+        if row.get("event") == "guardrail_blocked"
+        and row.get("rule") == "repeat_refund"
+    ]
+    assert len(blocked) == 1
+    assert blocked[0]["customer_id"] == "C-101"
 
 
 def test_chat_history_is_private_per_customer(tmp_path: Path) -> None:
