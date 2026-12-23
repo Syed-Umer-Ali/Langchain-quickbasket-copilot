@@ -27,7 +27,7 @@ DEFAULT_LOG_PATH = "logs/copilot.jsonl"
 DEFAULT_STAFF_USERNAME = "admin"
 DEFAULT_STAFF_PASSWORD = "admin123"
 VERCEL_TMP = "/tmp"
-SEED_QDRANT_DIR = Path(__file__).resolve().parent.parent / "seed" / "qdrant_data"
+SEED_QDRANT_DIR = Path(__file__).resolve().parent.parent / "seed" / "help_index"
 
 PROVIDER_KEY_NAMES: dict[str, str] = {
     "groq": "GROQ_API_KEY",

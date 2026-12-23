@@ -136,7 +136,7 @@ def test_create_app_default_log_path_uses_settings(
 def test_vercel_seed_index_is_bundled_and_copied(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    seed = PROJECT_ROOT / "seed" / "qdrant_data"
+    seed = PROJECT_ROOT / "seed" / "help_index"
     assert (seed / "meta.json").is_file()
     assert (seed / "collection" / "quickbasket_help" / "storage.sqlite").is_file()
 
