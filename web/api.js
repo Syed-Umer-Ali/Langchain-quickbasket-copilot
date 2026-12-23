@@ -61,6 +61,15 @@ export function createApi({
     return Boolean(getStaffToken());
   }
 
+  async function warmup() {
+    try {
+      await fetchImpl(`${root}/api/health`, { method: "GET" });
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
   async function request(path, options = {}, tokenOverride = null) {
     const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
     const token = tokenOverride !== null ? tokenOverride : getToken();
@@ -206,6 +215,7 @@ export function createApi({
   }
 
   return {
+    warmup,
     getToken,
     setToken,
     clearToken,
