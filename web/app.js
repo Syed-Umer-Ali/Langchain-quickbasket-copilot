@@ -105,6 +105,7 @@ function showChat(name) {
   chatView.hidden = false;
   customerName.textContent = name ? `— ${name}` : "";
   messageInput.focus();
+  loadChatHistory();
 }
 
 function showStaff(username) {
@@ -169,6 +170,36 @@ function addTyping() {
 
 function removeTyping() {
   messagesBox.querySelectorAll('[data-typing="true"]').forEach((node) => node.remove());
+}
+
+async function loadChatHistory() {
+  if (!api.isLoggedIn()) {
+    return;
+  }
+  try {
+    const data = await api.getChatHistory();
+    if (!api.isLoggedIn() || chatView.hidden) {
+      return;
+    }
+    if (data && data.chat_id) {
+      state.chatId = data.chat_id;
+    }
+    const list = data && Array.isArray(data.messages) ? data.messages : [];
+    messagesBox.replaceChildren();
+    list.forEach((item) => {
+      const role = item.role === "user" ? "user" : "assistant";
+      addMessage(role, item.text || "", {
+        sources: item.sources || [],
+        ticket: item.ticket || null
+      });
+    });
+  } catch (error) {
+    if (error && error.status === 401) {
+      api.clearToken();
+      showLogin();
+      showLoginError("Your session ended. Please log in again.");
+    }
+  }
 }
 
 async function sendMessage(rawText) {
@@ -424,13 +455,25 @@ function renderStaffDetail(ticket) {
     metaItem("Internal note", ticket.internal_note)
   );
 
-  const isRefundReview = ticket.reason === "refund_review";
-  staffRefundBox.hidden = !isRefundReview;
-  if (isRefundReview) {
+  const isRefundTicket = ticket.reason === "refund_review"
+    || ticket.reason === "refund_paid"
+    || Boolean(ticket.refund_sku);
+  const canReview = ticket.reason === "refund_review"
+    && ticket.status !== "resolved"
+    && ticket.status !== "closed";
+  staffRefundBox.hidden = !isRefundTicket;
+  staffApproveButton.hidden = !canReview;
+  staffRejectButton.hidden = !canReview;
+  staffRejectReason.hidden = !canReview;
+  if (isRefundTicket) {
     const amount = ticket.refund_amount === null || ticket.refund_amount === undefined
       ? "—"
       : `Rs ${Number(ticket.refund_amount).toLocaleString("en-PK")}`;
-    staffRefundInfo.textContent = `SKU ${ticket.refund_sku || "—"} · ${amount} · ${ticket.refund_reason || "customer refund request"}`;
+    const label = ticket.reason === "refund_paid" ? "Paid automatically" : "Pending review";
+    const extra = ticket.reason === "refund_paid" && ticket.staff_reply
+      ? ` · ${ticket.staff_reply}`
+      : "";
+    staffRefundInfo.textContent = `${label} · SKU ${ticket.refund_sku || "—"} · ${amount} · ${ticket.refund_reason || "customer refund request"}${extra}`;
   }
 
   staffStageSelect.replaceChildren();
