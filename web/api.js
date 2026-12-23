@@ -130,6 +130,15 @@ export function createApi({
     return data && Array.isArray(data.tickets) ? data.tickets : [];
   }
 
+  async function getChatHistory(chatId = "") {
+    const query = chatId ? `?chat_id=${encodeURIComponent(chatId)}` : "";
+    const data = await request(`/api/chat/history${query}`, { method: "GET" });
+    return {
+      chat_id: (data && data.chat_id) || null,
+      messages: data && Array.isArray(data.messages) ? data.messages : []
+    };
+  }
+
   async function staffLogin(username, password) {
     const data = await request(
       "/api/staff/login",
@@ -205,6 +214,7 @@ export function createApi({
     logout,
     sendChat,
     getTickets,
+    getChatHistory,
     getStaffToken,
     setStaffToken,
     clearStaffToken,

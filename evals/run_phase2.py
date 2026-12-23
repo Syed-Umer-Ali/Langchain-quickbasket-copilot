@@ -424,6 +424,7 @@ def run_phase2(
             else TicketDesk(db_path=db_file, model=model, log_path=app_log)
         )
 
+    app: Any = None
     try:
         e1_rows = run_e1(search, help_cases, log_path)
 
@@ -479,6 +480,12 @@ def run_phase2(
             except Exception:  # noqa: BLE001 - closing is best effort
                 pass
         if temp_dir is not None:
+            history = getattr(getattr(app, "state", None), "history", None)
+            if history is not None:
+                try:
+                    history.close()
+                except Exception:  # noqa: BLE001
+                    pass
             for obj in (e3_store, e3_desk):
                 conn = getattr(obj, "_conn", None)
                 if conn is not None:

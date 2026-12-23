@@ -261,6 +261,32 @@ def _make_customer_tools(
                 return _json_text(
                     {"result": "refused", "message": str(paid.get("error", "Refund failed."))}
                 )
+            rules: dict[str, Any] = {}
+            if hasattr(store, "_check_refund_rules"):
+                rules = store._check_refund_rules(owned, sku, reason)
+            canonical_sku = str(rules.get("sku") or str(sku).strip().upper())
+            canonical_reason = str(rules.get("reason") or str(reason).strip().lower())
+            record = getattr(desk, "record_refund_paid", None)
+            if callable(record):
+                try:
+                    record(
+                        customer_id=customer_id,
+                        order_id=owned,
+                        sku=canonical_sku,
+                        amount=amount,
+                        refund_reason=canonical_reason,
+                        refund_id=str(paid["refund_id"]),
+                    )
+                except Exception as exc:  # noqa: BLE001 - history must never break a paid refund
+                    log_event(
+                        log_path,
+                        "error",
+                        level="ERROR",
+                        thread_id=_thread_id(),
+                        customer_id=customer_id,
+                        where="refund_history",
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
             log_event(
                 log_path,
                 "refund_paid",

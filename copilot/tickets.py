@@ -350,6 +350,67 @@ class TicketDesk:
             "existing": False,
         }
 
+    def record_refund_paid(
+        self,
+        customer_id: str,
+        order_id: str,
+        sku: str,
+        amount: int,
+        refund_reason: str,
+        refund_id: str,
+    ) -> dict[str, Any]:
+        """Save an already-paid automatic refund as a resolved staff history ticket."""
+        clean_order = normalize_order_id(str(order_id)) or str(order_id).strip()
+        clean_sku = str(sku).strip().upper()
+        clean_reason = str(refund_reason).strip().lower()
+        clean_refund = str(refund_id).strip()
+        summary = f"Auto refund: {clean_order} item {clean_sku}, Rs {int(amount)} ({clean_refund})"
+        summary = " ".join(summary.split())[:SUMMARY_LIMIT]
+        reply_text = f"Refund paid automatically: {clean_refund} (Rs {int(amount)})."
+        note = "Paid automatically by the customer assistant (Rs 1,000 or less)."
+        now = _now_iso()
+        with self._lock:
+            ticket_id = self._next_ticket_id()
+            self._conn.execute(
+                """
+                INSERT INTO tickets (
+                    ticket_id, customer_id, order_id, category, priority, status,
+                    reason, summary, chat_summary, created_at, updated_at,
+                    staff_reply, internal_note, refund_sku, refund_amount,
+                    refund_reason, language, needs_human
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ticket_id,
+                    str(customer_id),
+                    clean_order or None,
+                    "refund",
+                    "normal",
+                    "resolved",
+                    "refund_paid",
+                    summary,
+                    mask_pii(summary)[:CHAT_SUMMARY_LIMIT],
+                    now,
+                    now,
+                    reply_text,
+                    note,
+                    clean_sku or None,
+                    int(amount),
+                    clean_reason or None,
+                    None,
+                    0,
+                ),
+            )
+            self._conn.commit()
+        self._log(
+            "ticket_created",
+            customer_id=customer_id,
+            ticket_id=ticket_id,
+            reason="refund_paid",
+            priority="normal",
+        )
+        return {"ok": True, "ticket_id": ticket_id, "status": "resolved"}
+
     def get(self, ticket_id: str) -> dict[str, Any] | None:
         """Return every T2 field for one ticket, or None."""
         with self._lock:

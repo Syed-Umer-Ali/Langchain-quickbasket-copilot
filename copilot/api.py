@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
@@ -40,6 +40,7 @@ from copilot.customer_agent import (
     check_login,
     load_customers,
 )
+from copilot.history import ChatHistory
 from copilot.knowledge import HelpSearch
 from copilot.logs import log_event
 from copilot.store import Store
@@ -168,6 +169,39 @@ def _ticket_line(ticket: dict[str, str]) -> str:
     )
 
 
+def _hydrate_agent(
+    agent: Any, customer_id: str, chat_id: str, history_rows: list[dict[str, Any]]
+) -> None:
+    """Seed the agent thread from saved history after a restart or cold start."""
+    if not history_rows:
+        return
+    config = {"configurable": {"thread_id": f"{customer_id}:{chat_id}"}}
+    try:
+        state = agent.get_state(config)
+        values = getattr(state, "values", {}) or {}
+        existing = values.get("messages", []) if isinstance(values, dict) else []
+    except Exception:  # noqa: BLE001 - inspection must never break the chat
+        existing = []
+    if existing:
+        return
+    messages: list[Any] = []
+    for row in history_rows:
+        role = str(row.get("role", ""))
+        text = str(row.get("text", ""))
+        if not text:
+            continue
+        if role == "user":
+            messages.append(HumanMessage(content=text))
+        elif role == "assistant":
+            messages.append(AIMessage(content=text))
+    if not messages:
+        return
+    try:
+        agent.update_state(config, {"messages": messages})
+    except Exception:  # noqa: BLE001 - missing memory must never break the chat
+        return
+
+
 def create_app(
     model: Any = None,
     store: Any = None,
@@ -177,6 +211,7 @@ def create_app(
     log_path: str | Path = "logs/copilot.jsonl",
     frontend_origin: str | None = None,
     max_messages: int | None = None,
+    history_db_path: str | Path | None = None,
 ) -> FastAPI:
     """Create the customer assistant FastAPI app; None parts come from settings."""
     if str(log_path) == DEFAULT_LOG_PATH:
@@ -189,6 +224,7 @@ def create_app(
         model = get_model()
     if store is None:
         store = Store(db_path=settings_db_path())
+    desk_was_none = desk is None
     if desk is None:
         desk = TicketDesk(
             db_path=settings_db_path(), model=model, log_path=log_path
@@ -204,6 +240,15 @@ def create_app(
         frontend_origin = settings_frontend_origin()
     if max_messages is None:
         max_messages = max_messages_per_10_min()
+    if history_db_path is None:
+        if desk_was_none:
+            history_db_path = settings_db_path()
+        else:
+            candidate = str(getattr(desk, "db_path", ":memory:"))
+            history_db_path = (
+                candidate if candidate and candidate != ":memory:" else ":memory:"
+            )
+    history = ChatHistory(db_path=history_db_path)
 
     app = FastAPI(title="QuickBasket Customer Assistant", version="0.1.0")
     origins = [part.strip() for part in str(frontend_origin).split(",") if part.strip()]
@@ -239,6 +284,7 @@ def create_app(
     state.staff_sessions = {}
     state.staff_login_failures = {}
     state.message_times = {}
+    state.history = history
     state.max_messages = int(max_messages)
     state.frontend_origin = frontend_origin
     state.lock = threading.Lock()
@@ -247,8 +293,17 @@ def create_app(
         request: Request, authorization: str | None = Header(default=None)
     ) -> str:
         token = _bearer_token(authorization)
-        with request.app.state.lock:
-            customer_id = request.app.state.sessions.get(token) if token else None
+        app_state = request.app.state
+        with app_state.lock:
+            customer_id = app_state.sessions.get(token) if token else None
+        if not customer_id and token:
+            try:
+                customer_id = app_state.history.get_session(token, "customer")
+            except Exception:  # noqa: BLE001 - fall back to in-memory sessions
+                customer_id = None
+            if customer_id:
+                with app_state.lock:
+                    app_state.sessions[token] = customer_id
         if not customer_id:
             raise HTTPException(status_code=401, detail="Not logged in.")
         return str(customer_id)
@@ -257,10 +312,17 @@ def create_app(
         request: Request, authorization: str | None = Header(default=None)
     ) -> str:
         token = _bearer_token(authorization)
-        with request.app.state.lock:
-            username = (
-                request.app.state.staff_sessions.get(token) if token else None
-            )
+        app_state = request.app.state
+        with app_state.lock:
+            username = app_state.staff_sessions.get(token) if token else None
+        if not username and token:
+            try:
+                username = app_state.history.get_session(token, "staff")
+            except Exception:  # noqa: BLE001 - fall back to in-memory sessions
+                username = None
+            if username:
+                with app_state.lock:
+                    app_state.staff_sessions[token] = username
         if not username:
             raise HTTPException(status_code=401, detail="Staff login required.")
         return str(username)
@@ -313,6 +375,10 @@ def create_app(
         with app_state.lock:
             app_state.login_failures[key] = []
             app_state.sessions[token] = canonical
+        try:
+            app_state.history.save_session(token, "customer", canonical)
+        except Exception:  # noqa: BLE001 - login still works without saved session
+            pass
         log_event(
             app_state.log_path,
             "login",
@@ -331,10 +397,22 @@ def create_app(
         request: Request, authorization: str | None = Header(default=None)
     ) -> dict[str, bool]:
         token = _bearer_token(authorization)
+        known = False
+        if token:
+            try:
+                known = bool(request.app.state.history.get_session(token, "customer"))
+            except Exception:  # noqa: BLE001
+                known = False
         with request.app.state.lock:
-            if not token or token not in request.app.state.sessions:
+            if token and token in request.app.state.sessions:
+                known = True
+            if not token or not known:
                 raise HTTPException(status_code=401, detail="Not logged in.")
             request.app.state.sessions.pop(token, None)
+        try:
+            request.app.state.history.delete_session(token)
+        except Exception:  # noqa: BLE001 - logout still succeeds
+            pass
         return {"ok": True}
 
     @app.post("/api/chat")
@@ -415,6 +493,12 @@ def create_app(
                 )
 
         try:
+            prior = app_state.history.messages(customer_id, chat_id)
+        except Exception:  # noqa: BLE001 - history is optional
+            prior = []
+        if prior:
+            _hydrate_agent(app_state.agent, customer_id, chat_id, prior)
+        try:
             result = chat_once(app_state.agent, customer_id, chat_id, message)
             reply = str(result.get("reply", ""))
             sources = list(result.get("sources", []))
@@ -487,12 +571,62 @@ def create_app(
         if ticket is not None:
             reply = reply.rstrip() + _ticket_line(ticket)
 
+        try:
+            app_state.history.add_message(customer_id, chat_id, "user", message)
+            app_state.history.add_message(
+                customer_id,
+                chat_id,
+                "assistant",
+                reply,
+                sources=sources,
+                ticket=ticket,
+            )
+        except Exception as exc:  # noqa: BLE001 - history must never break the chat
+            log_event(
+                log_path,
+                "error",
+                level="ERROR",
+                customer_id=customer_id,
+                where="history",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+
         return {
             "chat_id": chat_id,
             "reply": reply,
             "sources": sources,
             "ticket": ticket,
         }
+
+    @app.get("/api/chat/history")
+    def chat_history(
+        request: Request,
+        chat_id: str = "",
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        customer_id = current_customer(request, authorization)
+        history = request.app.state.history
+        try:
+            resolved_chat_id = str(chat_id or "").strip() or (
+                history.latest_chat_id(customer_id) or ""
+            )
+            rows = (
+                history.messages(customer_id, resolved_chat_id)
+                if resolved_chat_id
+                else []
+            )
+        except Exception as exc:  # noqa: BLE001 - never crash
+            log_event(
+                request.app.state.log_path,
+                "error",
+                level="ERROR",
+                customer_id=customer_id,
+                where="history",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+            resolved_chat_id = ""
+            rows = []
+        return {"chat_id": resolved_chat_id or None, "messages": rows}
 
     @app.get("/api/tickets")
     def my_tickets(
@@ -559,6 +693,10 @@ def create_app(
         with app_state.lock:
             app_state.staff_login_failures["staff"] = []
             app_state.staff_sessions[token] = username
+        try:
+            app_state.history.save_session(token, "staff", username)
+        except Exception:  # noqa: BLE001 - login still works without saved session
+            pass
         log_event(
             app_state.log_path,
             "staff_login",
@@ -573,10 +711,22 @@ def create_app(
         request: Request, authorization: str | None = Header(default=None)
     ) -> dict[str, bool]:
         token = _bearer_token(authorization)
+        known = False
+        if token:
+            try:
+                known = bool(request.app.state.history.get_session(token, "staff"))
+            except Exception:  # noqa: BLE001
+                known = False
         with request.app.state.lock:
-            if not token or token not in request.app.state.staff_sessions:
+            if token and token in request.app.state.staff_sessions:
+                known = True
+            if not token or not known:
                 raise HTTPException(status_code=401, detail="Staff login required.")
             request.app.state.staff_sessions.pop(token, None)
+        try:
+            request.app.state.history.delete_session(token)
+        except Exception:  # noqa: BLE001 - logout still succeeds
+            pass
         return {"ok": True}
 
     @app.get("/api/staff/tickets")
