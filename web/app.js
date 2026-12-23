@@ -20,6 +20,9 @@ const staffLoginButton = document.getElementById("staff-login-button");
 
 const chatView = document.getElementById("chat-view");
 const customerName = document.getElementById("customer-name");
+const assistantStatus = document.getElementById("assistant-status");
+const connectionPill = document.getElementById("connection-pill");
+const historyLoading = document.getElementById("history-loading");
 const messagesBox = document.getElementById("messages");
 const chatForm = document.getElementById("chat-form");
 const messageInput = document.getElementById("message-input");
@@ -68,6 +71,9 @@ const state = {
   chatId: makeChatId(),
   sending: false,
   ticketsOpen: false,
+  typingTimer: null,
+  typingStarted: 0,
+  lastFailedText: "",
   staffTickets: [],
   staffSelected: null,
   staffBusy: false,
@@ -89,8 +95,19 @@ function showStaffLoginError(message) {
   staffLoginError.hidden = !message;
 }
 
+function setAssistantStatus(text, busy = false) {
+  if (assistantStatus) {
+    assistantStatus.textContent = text;
+  }
+  if (connectionPill) {
+    connectionPill.classList.toggle("busy", busy);
+    connectionPill.lastChild.textContent = busy ? " Working…" : " Online";
+  }
+}
+
 function showLogin() {
   stopStaffAutoRefresh();
+  stopTyping();
   chatView.hidden = true;
   staffView.hidden = true;
   loginView.hidden = false;
@@ -104,6 +121,7 @@ function showChat(name) {
   staffView.hidden = true;
   chatView.hidden = false;
   customerName.textContent = name ? `— ${name}` : "";
+  setAssistantStatus("Online · replies in seconds");
   messageInput.focus();
   loadChatHistory();
 }
@@ -155,26 +173,81 @@ function addMessage(role, text, options = {}) {
   return wrapper;
 }
 
+function typingMessage(elapsedSeconds) {
+  if (elapsedSeconds < 2) {
+    return "Checking the QuickBasket help center…";
+  }
+  if (elapsedSeconds < 5) {
+    return "Looking up your details…";
+  }
+  if (elapsedSeconds < 9) {
+    return "Writing a clear answer for you…";
+  }
+  return "Still working — almost there…";
+}
+
 function addTyping() {
   const wrapper = document.createElement("div");
   wrapper.className = "message assistant typing";
   wrapper.dataset.typing = "true";
+  wrapper.setAttribute("role", "status");
+
   const bubble = document.createElement("div");
-  bubble.className = "bubble";
-  bubble.textContent = "typing…";
+  bubble.className = "bubble typing-bubble";
+
+  const dots = document.createElement("span");
+  dots.className = "typing-dots";
+  dots.setAttribute("aria-hidden", "true");
+  for (let index = 0; index < 3; index += 1) {
+    const dot = document.createElement("span");
+    dot.className = "typing-dot";
+    dots.appendChild(dot);
+  }
+
+  const text = document.createElement("span");
+  text.className = "typing-text";
+  text.textContent = "typing…";
+
+  const elapsed = document.createElement("span");
+  elapsed.className = "typing-elapsed";
+
+  bubble.appendChild(dots);
+  bubble.appendChild(text);
+  bubble.appendChild(elapsed);
   wrapper.appendChild(bubble);
   messagesBox.appendChild(wrapper);
   messagesBox.scrollTop = messagesBox.scrollHeight;
+
+  state.typingStarted = Date.now();
+  state.typingTimer = setInterval(() => {
+    if (!wrapper.parentNode) {
+      return;
+    }
+    const seconds = Math.floor((Date.now() - state.typingStarted) / 1000);
+    text.textContent = typingMessage(seconds);
+    elapsed.textContent = seconds >= 2 ? `${seconds}s` : "";
+  }, 1000);
   return wrapper;
 }
 
+function stopTyping() {
+  if (state.typingTimer) {
+    clearInterval(state.typingTimer);
+    state.typingTimer = null;
+  }
+}
+
 function removeTyping() {
+  stopTyping();
   messagesBox.querySelectorAll('[data-typing="true"]').forEach((node) => node.remove());
 }
 
 async function loadChatHistory() {
   if (!api.isLoggedIn()) {
     return;
+  }
+  if (historyLoading) {
+    historyLoading.hidden = false;
   }
   try {
     const data = await api.getChatHistory();
@@ -199,52 +272,73 @@ async function loadChatHistory() {
       showLogin();
       showLoginError("Your session ended. Please log in again.");
     }
+  } finally {
+    if (historyLoading) {
+      historyLoading.hidden = true;
+    }
   }
 }
 
-async function sendMessage(rawText) {
+function addRetryButton(wrapper, text) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "retry-button";
+  button.textContent = "Retry";
+  button.addEventListener("click", () => {
+    wrapper.remove();
+    sendMessage(text, { retry: true });
+  });
+  wrapper.appendChild(button);
+}
+
+function sendMessage(rawText, options = {}) {
   const text = String(rawText || "").trim();
   if (!text || state.sending) {
-    return;
+    return Promise.resolve();
   }
   if (!api.isLoggedIn()) {
     showLogin();
-    return;
+    return Promise.resolve();
   }
 
   state.sending = true;
   sendButton.disabled = true;
-  addMessage("user", text);
+  if (!options.retry) {
+    addMessage("user", text);
+  }
   messageInput.value = "";
   const typing = addTyping();
+  setAssistantStatus("Assistant is typing…", true);
 
-  try {
-    const result = await api.sendChat(state.chatId, text);
-    removeTyping();
-    addMessage("assistant", result.reply || "", {
-      sources: result.sources || [],
-      ticket: result.ticket || null
-    });
-  } catch (error) {
-    removeTyping();
-    if (error && error.status === 401) {
-      api.clearToken();
-      showLogin();
-      showLoginError("Your session ended. Please log in again.");
-    } else {
-      addMessage(
-        "assistant",
-        (error && error.message) || "Something went wrong. Please try again."
-      );
+  return (async () => {
+    try {
+      const result = await api.sendChat(state.chatId, text);
+      removeTyping();
+      addMessage("assistant", result.reply || "", {
+        sources: result.sources || [],
+        ticket: result.ticket || null
+      });
+    } catch (error) {
+      removeTyping();
+      if (error && error.status === 401) {
+        api.clearToken();
+        showLogin();
+        showLoginError("Your session ended. Please log in again.");
+      } else {
+        const message = (error && error.message) || "Something went wrong. Please try again.";
+        const bubble = addMessage("assistant", message);
+        addRetryButton(bubble, text);
+      }
+    } finally {
+      if (typing.parentNode) {
+        typing.remove();
+      }
+      state.sending = false;
+      sendButton.disabled = false;
+      setAssistantStatus("Online · replies in seconds");
+      messageInput.focus();
     }
-  } finally {
-    if (typing.parentNode) {
-      typing.remove();
-    }
-    state.sending = false;
-    sendButton.disabled = false;
-    messageInput.focus();
-  }
+  })();
 }
 
 function ticketListItem(ticket) {
@@ -775,3 +869,5 @@ if (api.isLoggedIn()) {
 } else {
   showLogin();
 }
+
+api.warmup();

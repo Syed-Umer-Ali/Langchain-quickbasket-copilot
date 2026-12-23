@@ -562,6 +562,104 @@ button:disabled {
   letter-spacing: 0.04em;
 }
 
+.online-pill.busy {
+  border-color: rgba(201, 162, 74, 0.55);
+  background: rgba(201, 162, 74, 0.14);
+  color: var(--gold-deep);
+}
+
+.online-pill.busy .online-dot {
+  background: var(--gold-deep);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
+.history-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 6px 4px;
+}
+
+.skeleton-bubble {
+  height: 34px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #f1ead8 25%, #fbf6e9 50%, #f1ead8 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+.skeleton-bubble.short { width: 45%; }
+.skeleton-bubble.medium { width: 62%; }
+.skeleton-bubble.long { width: 78%; align-self: flex-end; }
+
+.skeleton-label {
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-style: italic;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.typing-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.typing-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-deep);
+  animation: bounce 1.1s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
+.typing-elapsed {
+  font-size: 0.74rem;
+  font-style: normal;
+  color: var(--muted);
+  min-width: 1.6em;
+}
+
+.retry-button {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-deep);
+  background: #fffdf7;
+  color: var(--forest);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.retry-button:hover {
+  background: var(--gold-deep);
+  color: #fff;
+}
+
 .messages {
   display: flex;
   flex-direction: column;

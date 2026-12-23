@@ -99,11 +99,18 @@
             <span class="avatar customer-avatar" aria-hidden="true">QB</span>
             <div class="who-text">
               <strong>QuickBasket Assistant</strong>
-              <span class="muted">Online · replies in seconds</span>
+              <span id="assistant-status" class="muted">Online · replies in seconds</span>
             </div>
           </div>
-          <span class="online-pill"><span class="online-dot"></span> Online</span>
+          <span id="connection-pill" class="online-pill"><span class="online-dot"></span> Online</span>
         </header>
+
+        <div id="history-loading" class="history-loading" hidden aria-label="Loading chat history">
+          <div class="skeleton-bubble short"></div>
+          <div class="skeleton-bubble long"></div>
+          <div class="skeleton-bubble medium"></div>
+          <span class="skeleton-label">Loading your chat…</span>
+        </div>
 
         <div id="messages" class="messages" aria-live="polite"></div>
 
